@@ -194,7 +194,7 @@ Rincian per fase, termasuk estimasi dan risiko, ada di `RENCANA.md`.
 - [x] Fondasi: git, `.gitignore`, kerangka SwiftPM
 - [x] `ArchiveKit`: model, decoder toleran, pemilihan file + `merge()`
 - [x] `InternetArchiveSource` — perekat pencarian + metadata
-- [ ] Lapisan database GRDB + migrasi
+- [x] Lapisan database GRDB + migrasi
 - [ ] Scanner perpustakaan lokal (walk folder, parse tag, indeks inkremental)
 - [ ] Audio engine (putar/jeda/seek/antrian, lalu gapless)
 - [ ] UI perpustakaan (grid album, daftar track, mini player)

@@ -343,6 +343,27 @@ kasus uji, tanpa jaringan.
 **Selesai bila:** uji round-trip untuk track lokal *dan* track `file_path IS NULL`;
 uji bahwa menghapus track juga menghapus baris FTS-nya (regresi untuk cacat A).
 
+> **Status: selesai.** 44 uji lulus.
+>
+> `Migrations.v1` dibangkitkan sekali dari `schema.sql` lalu **dibekukan** —
+> migrasi yang sudah dirilis tidak boleh diedit. `MigrationTests` membandingkan
+> skema hasil migrasi dengan skema hasil `schema.sql` objek per objek, jadi
+> risiko "keduanya melenceng" yang tercatat di tabel bawah sudah tertangkap
+> otomatis.
+>
+> PRAGMA (`journal_mode`, `foreign_keys`, `synchronous`) sengaja **tidak** ikut
+> ke dalam migrasi: itu setelan koneksi, dan migrasi hanya jalan sekali seumur
+> hidup database — koneksi berikutnya akan kehilangan setelannya. Tempatnya di
+> `LibraryDatabase.makeConfiguration()`.
+>
+> `Track.playableURL()` melempar, bukan mengembalikan nil, supaya "belum
+> diunduh" dan "berkasnya hilang" tidak bisa diperlakukan sama — keduanya butuh
+> pesan berbeda ke pengguna.
+>
+> Uji renumber playlist diverifikasi lewat mutasi: dengan ambang dimatikan,
+> celah anjlok ke 3.6e-12 dan ujinya gagal. Memeriksa tabrakan posisi saja tidak
+> cukup — presisi `Double` masih sanggup di kedalaman itu.
+
 ### Fase 3 — LibraryKit / Scanner · ~3 hari
 
 - Telusuri folder, filter ekstensi, hormati `library_folders`.

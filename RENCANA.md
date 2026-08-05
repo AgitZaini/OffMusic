@@ -415,6 +415,37 @@ uji bahwa menghapus track juga menghapus baris FTS-nya (regresi untuk cacat A).
 - **Setiap jalur pemutaran wajib memeriksa `file_path != nil` lebih dulu** dan
   memberi error yang bisa dibaca pengguna, bukan crash.
 
+> **Status: selesai. 52 uji lulus.**
+>
+> **Mesin audio diuji lewat render offline** (`enableManualRenderingMode`), jadi
+> ujinya tidak butuh perangkat audio dan hasilnya deterministik. Yang diperiksa
+> bukan "tidak ada error" tapi amplitudo audio yang benar-benar keluar —
+> termasuk pemeriksaan bahwa **tidak ada kesunyian tepat di batas track**.
+>
+> Tiga temuan:
+>
+> 1. **`.dataPlayedBack` tidak pernah menyala di mode render manual.** "Played
+>    back" merujuk pemutaran oleh perangkat sungguhan, dan di mode offline tidak
+>    ada perangkat — jadi seluruh jalur maju-otomatis mustahil diuji dengannya.
+>    Diganti `.dataRendered`, yang untuk keperluan ini justru lebih tepat:
+>    callback-nya dipakai menggeser penunjuk antrian dan menjadwalkan track
+>    berikutnya, sementara audio perpindahannya sudah diurus node.
+>
+> 2. **`playerTime(forNodeTime:)` menghentikan proses, bukan mengembalikan nil,**
+>    kalau waktu node belum valid. Sebelum player pertama kali berjalan,
+>    `lastRenderTime` mengembalikan objek bukan-nil yang belum valid — memanggil
+>    tanpa penjagaan langsung membuat aplikasi mati.
+>
+> 3. **Gapless punya batas yang jujur: hanya berlaku antar-track dengan format
+>    sama.** `AVAudioPlayerNode` menolak berkas yang formatnya tidak cocok dengan
+>    sambungannya, dan mengganti sambungan wajib memutus node — pemutusan itu
+>    sendiri yang menciptakan celah. Perpindahan 44,1 kHz ke 48 kHz karena itu
+>    tetap berjeda, ditangani lewat jalur `play` biasa. `scheduleNext`
+>    mengembalikan `false` alih-alih diam-diam mengklaim gapless. Ada ujinya.
+>
+> Antrian (`PlaybackQueue`) dipisah total dari mesin audio dan diuji sendiri —
+> 22 uji untuk acak, ulangi, sisip, dan hapus, tanpa menyentuh audio sama sekali.
+
 ### Fase 5 — App shell + UI perpustakaan · ~4 hari
 
 Titik pertama Xcode benar-benar wajib. Target aplikasi, DI container,

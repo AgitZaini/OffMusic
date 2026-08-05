@@ -198,7 +198,7 @@ Rincian per fase, termasuk estimasi dan risiko, ada di `RENCANA.md`.
 - [x] `InternetArchiveSource` — perekat pencarian + metadata
 - [x] Lapisan database GRDB + migrasi
 - [x] Scanner perpustakaan lokal (walk folder, parse tag, indeks inkremental)
-- [ ] Audio engine (putar/jeda/seek/antrian, lalu gapless)
+- [x] Audio engine (putar/jeda/seek/antrian, lalu gapless)
 - [ ] UI perpustakaan (grid album, daftar track, mini player)
 - [ ] Manajer unduhan (antrian, resume, retry backoff)
 - [ ] Pencarian via FTS5

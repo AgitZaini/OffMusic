@@ -21,6 +21,9 @@ let package = Package(
         .testTarget(
             name: "PlayerKitTests",
             dependencies: ["PlayerKit"],
+            // Dua sample rate berbeda: 44,1 kHz untuk jalur gapless, dan
+            // 48 kHz untuk membuktikan batasnya.
+            resources: [.copy("Fixtures")],
             swiftSettings: [.swiftLanguageMode(.v6)]
         )
     ]

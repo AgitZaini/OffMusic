@@ -60,6 +60,50 @@ public struct Track: Sendable, Equatable, Identifiable, FetchableRecord {
         return !["publicdomain", "CC0-1.0"].contains(license)
     }
 
+    /// Dipakai uji, pratinjau SwiftUI, dan lapisan yang membangun `Track`
+    /// tanpa membaca database.
+    public init(
+        id: Int64,
+        title: String,
+        trackNo: Int? = nil,
+        discNo: Int? = nil,
+        durationMS: Int = 0,
+        year: Int? = nil,
+        genre: String? = nil,
+        filePath: String? = nil,
+        isFavorite: Bool = false,
+        playCount: Int = 0,
+        lastPlayedAt: Date? = nil,
+        source: String = "local",
+        license: String? = nil,
+        attribution: String? = nil,
+        artistID: Int64? = nil,
+        artistName: String? = nil,
+        albumID: Int64? = nil,
+        albumTitle: String? = nil,
+        artworkPath: String? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.trackNo = trackNo
+        self.discNo = discNo
+        self.durationMS = durationMS
+        self.year = year
+        self.genre = genre
+        self.filePath = filePath
+        self.isFavorite = isFavorite
+        self.playCount = playCount
+        self.lastPlayedAt = lastPlayedAt
+        self.source = source
+        self.license = license
+        self.attribution = attribution
+        self.artistID = artistID
+        self.artistName = artistName
+        self.albumID = albumID
+        self.albumTitle = albumTitle
+        self.artworkPath = artworkPath
+    }
+
     public init(row: Row) {
         id = row["id"]
         title = row["title"]

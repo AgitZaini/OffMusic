@@ -90,11 +90,12 @@ LibraryKit   →  (hanya GRDB)
 ## Perintah
 
 ```bash
-# Build satu paket
+# Build & uji satu paket
 swift build --package-path Packages/ArchiveKit
+swift test  --package-path Packages/ArchiveKit
 
-# Jalankan pemeriksaannya (dari dalam folder paket)
-cd Packages/LibraryKit && swift run LibraryKitChecks
+# Uji satu berkas saja saat iterasi cepat
+swift test --package-path Packages/ArchiveKit --filter AudioFileSelectorTests
 
 # Terapkan skema ke database baru
 sqlite3 ~/Library/Application\ Support/OffMusic/library.db < schema.sql
@@ -103,15 +104,15 @@ sqlite3 ~/Library/Application\ Support/OffMusic/library.db < schema.sql
 sqlite3 ~/Library/Application\ Support/OffMusic/library.db
 ```
 
-**Uji memakai target `<Nama>Checks`, bukan `swift test`.** macOS dengan Command Line Tools saja tidak menyediakan XCTest **maupun** swift-testing — keduanya ikut Xcode. Jadi sampai Xcode terpasang, tiap paket punya target executable `<Nama>Checks` berisi harness assert kecil (`Check.swift`) yang keluar dengan status bukan-nol saat gagal. Tulis pemeriksaan baru di `Sources/<Nama>Checks/main.swift`.
+**Uji memakai swift-testing** (`import Testing`, `@Test`, `#expect`), bukan XCTest. Butuh Xcode terpasang — XCTest maupun swift-testing ikut Xcode, tidak ada di Command Line Tools.
 
-Begitu Xcode terpasang: `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`, lalu pindahkan isi tiap `main.swift` ke `Tests/` sebagai XCTest atau swift-testing dan hapus seluruh target `Checks`. Setelah itu barulah perintah ini bisa dipakai:
+Uji yang menyentuh jaringan ditandai `.tags(.jaringan)` supaya bisa dilewati:
 
 ```bash
-xcodebuild -scheme OffMusic -destination 'platform=macOS' build
+swift test --package-path Packages/ArchiveKit --skip-tag jaringan
 ```
 
-Sebelum menyatakan pekerjaan selesai, jalankan build dan pemeriksaannya. Jangan lapor "selesai" berdasarkan pembacaan kode saja.
+Sebelum menyatakan pekerjaan selesai, jalankan build dan test. Jangan lapor "selesai" berdasarkan pembacaan kode saja.
 
 ---
 

@@ -44,8 +44,7 @@ test-nya sudah ditulis duluan sebelum kodenya ada.
 | `schema.sql` diterapkan ke database kosong | **bersih, tanpa error** |
 | GRDB 7.11.1 resolve & build | ada |
 | SQLite yang di-link GRDB | 3.51.0 — sama dengan CLI, `contentless_delete` tersedia |
-| **Xcode** | **tidak terpasang** — hanya Command Line Tools |
-| **XCTest / swift-testing** | **tidak tersedia** — keduanya ikut Xcode (lihat 2.3) |
+| Xcode 26.6 + swift-testing 1902 | ada — `swift test` jalan |
 | **git** | ~~bukan repositori~~ — sudah `git init` di Fase 0 |
 
 ---
@@ -76,16 +75,11 @@ telanjur ada di folder ini).
 
 > **Selesai di Fase 0.**
 
-### 2.3 Xcode belum terpasang
+### 2.3 Xcode belum terpasang — *sudah beres, dicatat sebagai riwayat*
 
-`xcode-select` menunjuk ke `/Library/Developer/CommandLineTools`. Akibatnya:
-
-```
-xcodebuild -scheme Resonate -destination 'platform=macOS' build
-```
-
-— perintah yang tertulis di `CLAUDE.md` — **tidak bisa dijalankan sama sekali**
-saat ini.
+Saat rencana ini disusun, `xcode-select` masih menunjuk ke
+`/Library/Developer/CommandLineTools`, sehingga `xcodebuild` tidak bisa
+dijalankan sama sekali.
 
 Dampaknya lebih luas dari yang terlihat, dan baru ketahuan saat Fase 0
 dikerjakan: **tidak ada framework test sama sekali di Command Line Tools.**
@@ -100,26 +94,20 @@ Yang ada di CLT hanya `XCTestSupport.framework` (private), bukan XCTest yang
 bisa di-link. Jadi `swift test` **tidak bisa dipakai di mesin ini** sampai Xcode
 terpasang. `swift build` sendiri baik-baik saja.
 
-Ini menggeser Xcode dari kebutuhan Fase 5 menjadi kebutuhan Fase 1 — Fase 1
-justru fase yang paling bergantung pada uji otomatis, karena 10 kasus ujinya
-sudah ditulis lebih dulu di `test-cases.md`.
+Ini sempat menggeser Xcode dari kebutuhan Fase 5 menjadi kebutuhan Fase 1 —
+Fase 1 justru fase yang paling bergantung pada uji otomatis, karena 10 kasus
+ujinya sudah ditulis lebih dulu di `test-cases.md`.
 
-**Penanganannya, sudah terpasang di Fase 0:** setiap paket punya target
-executable `<Nama>Checks` berisi harness assert ±60 baris (`Check.swift`) yang
-mencetak hasil dan keluar dengan status bukan-nol saat ada yang gagal. Cukup
-untuk CI dan untuk bekerja hari ini:
-
-```bash
-swift run LibraryKitChecks
-```
-
-Harness ini **sementara**. Begitu Xcode terpasang, pindahkan isi `main.swift`
-tiap paket ke `Tests/` sebagai XCTest atau swift-testing, lalu hapus seluruh
-target `Checks`. Pemeriksaannya sengaja ditulis sebagai fungsi kecil yang
-berdiri sendiri supaya pemindahan itu mekanis.
-
-Unduhan Xcode besar dan lama, jadi **mulai sekarang**. Setelah terpasang:
-`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.
+> **Terselesaikan.** Xcode 26.6 terpasang, `xcode-select` menunjuk ke
+> `/Applications/Xcode.app/Contents/Developer`. XCTest dan swift-testing
+> (versi 1902) keduanya tersedia.
+>
+> Harness sementara `<Nama>Checks` yang dipakai di Fase 0 sudah dibongkar dan
+> isinya dipindahkan ke `Tests/` sebagai swift-testing. Proyek ini memakai
+> **swift-testing**, bukan XCTest: `@Test`, `#expect`, `@Suite`.
+>
+> Uji yang menyentuh jaringan ditandai `.tags(.jaringan)` agar bisa dilewati
+> dengan `swift test --skip-tag jaringan`.
 
 ### 2.4 `schema.sql` punya dua cacat — perbaiki mumpung belum ada data
 
@@ -287,10 +275,10 @@ Ketergantungan antar-paket dikunci di `Package.swift` sesuai aturan searah di
 **Selesai bila:** `swift build` hijau di keempat paket, dan pemeriksaan skema
 lulus lewat SQLite yang dipakai GRDB — bukan cuma lewat CLI `sqlite3`.
 
-> **Status: selesai.** `swift run LibraryKitChecks` → 7 lulus, 0 gagal, termasuk
+> **Status: selesai.** `swift test` → 7 lulus, 0 gagal, termasuk
 > regresi untuk cacat A dan B. GRDB 7.11.1, SQLite 3.51.0.
 
-### Fase 1 — ArchiveKit · ~2–3 hari · uji lewat `ArchiveKitChecks`
+### Fase 1 — ArchiveKit · ~2–3 hari
 
 Paling masuk akal didahulukan: tidak bergantung apa pun (`ArchiveKit → (tidak
 bergantung apa pun)`), dan spesifikasi + kasus ujinya **sudah lengkap** di
@@ -316,10 +304,10 @@ Yang tidak boleh terlewat:
   ditandai agar bisa dilewati di CI.
 - `ArchiveKit` tidak boleh mengimpor GRDB atau `LibraryKit`. Sengaja.
 
-**Selesai bila:** `swift run ArchiveKitChecks` hijau untuk ke-10
+**Selesai bila:** `swift test --package-path Packages/ArchiveKit` hijau untuk ke-10
 kasus uji, tanpa jaringan.
 
-### Fase 2 — LibraryKit / Database · ~2 hari · uji lewat `LibraryKitChecks`
+### Fase 2 — LibraryKit / Database · ~2 hari
 
 - GRDB sebagai satu-satunya dependensi.
 - `Migrations.swift` — migrasi `v1` yang isinya persis `schema.sql` hasil Fase 0.
@@ -335,7 +323,7 @@ kasus uji, tanpa jaringan.
 **Selesai bila:** uji round-trip untuk track lokal *dan* track `file_path IS NULL`;
 uji bahwa menghapus track juga menghapus baris FTS-nya (regresi untuk cacat A).
 
-### Fase 3 — LibraryKit / Scanner · ~3 hari · uji lewat `LibraryKitChecks`
+### Fase 3 — LibraryKit / Scanner · ~3 hari
 
 - Telusuri folder, filter ekstensi, hormati `library_folders`.
 - Inkremental: bandingkan `file_mtime`, lewati yang tidak berubah.
@@ -349,7 +337,7 @@ uji bahwa menghapus track juga menghapus baris FTS-nya (regresi untuk cacat A).
 > Kalau ternyata menyulitkan, keputusannya diambil di sini — bukan setelah scanner
 > selesai ditulis. Rencana cadangan: tunda FLAC, jalan dulu dengan `AVAsset` saja.
 
-### Fase 4 — PlayerKit · ~3 hari · uji lewat `PlayerKitChecks`
+### Fase 4 — PlayerKit · ~3 hari
 
 - `AVAudioEngine` + `AVAudioPlayerNode` di antrian serial khusus.
 - Tahap 1: putar/jeda/seek/antrian. Tahap 2: gapless (jadwalkan buffer berikutnya
@@ -357,7 +345,7 @@ uji bahwa menghapus track juga menghapus baris FTS-nya (regresi untuk cacat A).
 - **Setiap jalur pemutaran wajib memeriksa `file_path != nil` lebih dulu** dan
   memberi error yang bisa dibaca pengguna, bukan crash.
 
-### Fase 5 — App shell + UI perpustakaan · ~4 hari · **butuh Xcode**
+### Fase 5 — App shell + UI perpustakaan · ~4 hari
 
 Titik pertama Xcode benar-benar wajib. Target aplikasi, DI container,
 `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter`, grid album, daftar track,

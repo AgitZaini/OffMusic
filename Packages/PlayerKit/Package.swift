@@ -18,9 +18,8 @@ let package = Package(
             dependencies: ["LibraryKit"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
-        // Harness sementara — lihat catatan di LibraryKit/Package.swift.
-        .executableTarget(
-            name: "PlayerKitChecks",
+        .testTarget(
+            name: "PlayerKitTests",
             dependencies: ["PlayerKit"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         )

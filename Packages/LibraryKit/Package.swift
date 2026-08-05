@@ -17,12 +17,8 @@ let package = Package(
             dependencies: [.product(name: "GRDB", package: "GRDB.swift")],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
-        // Harness sementara: macOS + Command Line Tools tanpa Xcode tidak
-        // menyediakan XCTest maupun swift-testing, jadi `swift test` belum bisa
-        // dipakai. Jalankan `swift run LibraryKitChecks`.
-        // Pindahkan ke .testTarget begitu Xcode terpasang.
-        .executableTarget(
-            name: "LibraryKitChecks",
+        .testTarget(
+            name: "LibraryKitTests",
             dependencies: [
                 "LibraryKit",
                 .product(name: "GRDB", package: "GRDB.swift")

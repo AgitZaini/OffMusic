@@ -19,9 +19,8 @@ let package = Package(
             dependencies: ["LibraryKit", "ArchiveKit"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
-        // Harness sementara — lihat catatan di LibraryKit/Package.swift.
-        .executableTarget(
-            name: "DownloadKitChecks",
+        .testTarget(
+            name: "DownloadKitTests",
             dependencies: ["DownloadKit"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         )

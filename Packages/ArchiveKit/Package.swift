@@ -15,13 +15,10 @@ let package = Package(
             name: "ArchiveKit",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
-        // Harness sementara — lihat catatan di LibraryKit/Package.swift.
-        // Fixture dibaca lewat #filePath, bukan resource bundle, supaya sama
-        // jalannya baik sebagai executable sekarang maupun sebagai testTarget nanti.
-        // Jalankan `swift run ArchiveKitChecks`.
-        .executableTarget(
-            name: "ArchiveKitChecks",
+        .testTarget(
+            name: "ArchiveKitTests",
             dependencies: ["ArchiveKit"],
+            resources: [.copy("Fixtures")],
             swiftSettings: [.swiftLanguageMode(.v6)]
         )
     ]

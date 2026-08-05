@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# SwiftPM
+.build/
+.swiftpm/
+Package.resolved
+
+# Xcode
+DerivedData/
+*.xcuserdatad
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+
+# Database lokal hasil percobaan
+*.db
+*.db-wal
+*.db-shm
+
+# Berkas unduhan setengah jadi
+*.partial

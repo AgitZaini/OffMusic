@@ -1,0 +1,212 @@
+# CLAUDE.md
+
+Konteks proyek untuk sesi Claude Code / Cowork. Baca ini sebelum menulis kode apa pun.
+
+---
+
+## Apa yang sedang dibangun
+
+**OffMusic** — pemutar musik offline-first untuk macOS.
+
+Dua fungsi utama:
+
+1. **Perpustakaan lokal.** Scan folder di disk, baca metadata, putar dari file lokal.
+2. **Penemuan + unduhan legal.** Cari di Internet Archive, unduh audio berlisensi terbuka ke perpustakaan yang sama.
+
+Setelah diunduh, track dari Internet Archive **tidak dibedakan** dari file lokal. Tidak ada tab "Online" terpisah. Satu perpustakaan.
+
+### Bukan tujuan proyek ini
+
+Jangan usulkan atau bangun hal-hal berikut — semuanya sudah ditolak secara sadar:
+
+- **Streaming.** Semua pemutaran berasal dari file di disk. Tidak ada buffering, HLS, atau adaptive bitrate.
+- **Backend / server / akun pengguna.** Aplikasi ini murni lokal. Tidak ada sinkronisasi cloud.
+- **Katalog berlisensi komersial** (Spotify, Apple Music, YouTube). Butuh perjanjian label.
+- **Stream-ripping.** Mengekstrak URL audio dari pemutar web (SoundCloud, YouTube, Bandcamp) melanggar ToS dan hak cipta. Kalau muncul permintaan seperti ini, tolak dan tawarkan sumber berlisensi terbuka sebagai gantinya. Ini bukan preferensi gaya — ini batas yang tidak dinegosiasikan.
+
+---
+
+## Stack
+
+| Lapisan | Pilihan | Alasan |
+|---|---|---|
+| Bahasa | Swift 6, strict concurrency | Target `macOS 14+` |
+| UI | SwiftUI | `NSViewRepresentable` hanya kalau benar-benar perlu |
+| Audio | `AVAudioEngine` + `AVAudioPlayerNode` | Bukan `AVPlayer` — lihat alasan di bawah |
+| Database | SQLite via **GRDB.swift** | Skema ditulis tangan, bukan SwiftData |
+| Metadata tag | `AVAsset` + TagLib (via bridge C++) | AVFoundation lemah untuk FLAC/Vorbis |
+| Jaringan | `URLSession` async/await | Tanpa Alamofire |
+| Now Playing | `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` | Integrasi lockscreen & tombol media |
+
+**Kenapa AVAudioEngine, bukan AVPlayer:** gapless playback. `AVPlayer` menyisipkan jeda antar-track yang merusak album live dan DJ mix. `AVAudioEngine` memungkinkan penjadwalan buffer berikutnya sebelum yang sekarang selesai. Ini alasan utama proyek ini native, bukan Electron/Tauri — jangan ubah tanpa diskusi.
+
+**Kenapa GRDB, bukan SwiftData:** skema di `schema.sql` memakai FTS5, partial index, view, trigger, dan `REAL` position untuk playlist. SwiftData tidak mendukungnya. GRDB memberi SQL mentah plus observasi perubahan yang rapi ke SwiftUI.
+
+---
+
+## Struktur folder
+
+```
+OffMusic/
+├── CLAUDE.md
+├── schema.sql                    # sumber kebenaran skema database
+├── RENCANA.md                    # rencana pengembangan + kondisi terkini
+├── OffMusic/                     # target aplikasi (belum ada — butuh Xcode, Fase 5)
+│   ├── App/                      # entry point, AppDelegate, DI container
+│   ├── Views/                    # SwiftUI — hanya presentasi
+│   ├── ViewModels/               # @Observable, satu per layar
+│   └── Resources/
+├── Packages/
+│   ├── ArchiveKit/               # klien Internet Archive (BELUM ditulis — Fase 1)
+│   │   └── Sources/ArchiveKit/
+│   │       ├── MusicSource.swift        # protokol + model domain
+│   │       ├── ArchiveWire.swift        # model Codable + decoder toleran
+│   │       ├── AudioFileSelector.swift  # pemilihan file audio
+│   │       └── InternetArchiveSource.swift
+│   ├── LibraryKit/               # database, scanner, model
+│   │   └── Sources/LibraryKit/
+│   │       ├── Database/         # GRDB setup, migrasi, query
+│   │       ├── Scanner/          # walk folder, parse tag
+│   │       └── Models/           # Track, Album, Artist
+│   ├── PlayerKit/                # AVAudioEngine, antrian, gapless
+│   └── DownloadKit/              # antrian unduhan, resume, retry
+└── Tests/
+```
+
+**Aturan ketergantungan** — searah, tidak boleh ada siklus:
+
+```
+App  →  PlayerKit, DownloadKit, ArchiveKit, LibraryKit
+DownloadKit  →  LibraryKit, ArchiveKit
+PlayerKit    →  LibraryKit
+ArchiveKit   →  (tidak bergantung apa pun)
+LibraryKit   →  (hanya GRDB)
+```
+
+`ArchiveKit` sengaja tidak tahu apa-apa tentang database. Ia mengembalikan model domain murni (`RemoteTrack`), dan `DownloadKit` yang memetakannya ke baris tabel. Ini yang membuat penambahan sumber baru (Jamendo, FMA) nanti cuma perlu satu file implementasi `MusicSource`.
+
+---
+
+## Perintah
+
+```bash
+# Build satu paket
+swift build --package-path Packages/ArchiveKit
+
+# Jalankan pemeriksaannya (dari dalam folder paket)
+cd Packages/LibraryKit && swift run LibraryKitChecks
+
+# Terapkan skema ke database baru
+sqlite3 ~/Library/Application\ Support/OffMusic/library.db < schema.sql
+
+# Inspeksi database saat debugging
+sqlite3 ~/Library/Application\ Support/OffMusic/library.db
+```
+
+**Uji memakai target `<Nama>Checks`, bukan `swift test`.** macOS dengan Command Line Tools saja tidak menyediakan XCTest **maupun** swift-testing — keduanya ikut Xcode. Jadi sampai Xcode terpasang, tiap paket punya target executable `<Nama>Checks` berisi harness assert kecil (`Check.swift`) yang keluar dengan status bukan-nol saat gagal. Tulis pemeriksaan baru di `Sources/<Nama>Checks/main.swift`.
+
+Begitu Xcode terpasang: `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`, lalu pindahkan isi tiap `main.swift` ke `Tests/` sebagai XCTest atau swift-testing dan hapus seluruh target `Checks`. Setelah itu barulah perintah ini bisa dipakai:
+
+```bash
+xcodebuild -scheme OffMusic -destination 'platform=macOS' build
+```
+
+Sebelum menyatakan pekerjaan selesai, jalankan build dan pemeriksaannya. Jangan lapor "selesai" berdasarkan pembacaan kode saja.
+
+---
+
+## Aturan database yang tidak boleh dilanggar
+
+Skema lengkap ada di `schema.sql`. Yang paling sering salah:
+
+**`tracks.file_path` boleh NULL.** NULL berarti track sudah dikenal tapi audionya belum ada di disk — hasil pencarian Internet Archive yang disimpan. Kolom turunan `is_offline` di view `v_tracks` yang membedakan. **Jangan pernah asumsikan `file_path` selalu terisi.** Setiap tempat yang memutar audio wajib memeriksa ini dulu.
+
+**Query lewat view `v_tracks` dan `v_albums`, bukan tabel mentah.** View sudah menggabungkan artist dan album serta menghitung `is_offline`. UI tidak boleh peduli asal track.
+
+**Album dikelompokkan lewat `sort_title + artist_id`, bukan judul saja.** Kalau dikelompokkan hanya lewat judul, semua album bernama "Greatest Hits" dari artis berbeda akan menyatu, dan setiap kompilasi "Various Artists" akan pecah berantakan. Gunakan **album artist**, bukan track artist.
+
+**`playlist_tracks.position` bertipe REAL.** Menyisipkan track antara posisi 1.0 dan 2.0 cukup memakai 1.5 — jangan menulis ulang seluruh baris saat drag-and-drop. Lakukan renumber hanya kalau selisih antar-posisi turun di bawah 0.0001.
+
+**Tabel `downloads` menyimpan URL dan nama file sendiri**, bukan hanya foreign key ke `tracks`. Ini disengaja: kalau pengguna menghapus track saat unduhan sedang berjalan, antriannya tidak ikut rusak.
+
+**`tracks_fts.rowid` selalu sama dengan `tracks.id`.** Tidak ada tabel jembatan — cukup `JOIN v_tracks v ON v.id = f.rowid`. Tabelnya contentless, jadi isinya **wajib diperbarui manual** setiap kali track disisipkan atau judul/artis/albumnya berubah: `DELETE` dulu berdasarkan rowid, lalu `INSERT`. Yang otomatis hanya penghapusan, lewat trigger `BEFORE DELETE`. Jangan menghapus `contentless_delete = 1` dari definisi tabel — tanpa itu SQLite menolak `DELETE` dan setiap penghapusan track akan gagal.
+
+**Semua perubahan skema lewat migrasi GRDB.** Jangan mengedit `schema.sql` untuk database yang sudah terisi. Tambahkan migrasi baru di `LibraryKit/Database/Migrations.swift` dan perbarui `schema.sql` agar tetap cocok untuk instalasi baru.
+
+---
+
+## Konvensi kode
+
+**Concurrency.** Swift 6 strict mode. Model domain harus `Sendable`. Akses database lewat `DatabaseQueue`/`DatabasePool` milik GRDB, jangan bikin lock sendiri. Operasi `AVAudioEngine` dijalankan di antrian serial khususnya sendiri.
+
+**Penanganan error.** Setiap modul punya enum error dengan `LocalizedError`, pesan dalam bahasa Indonesia karena tampil langsung ke pengguna. Jangan `try!` atau `fatalError()` di jalur yang menyentuh input pengguna atau jaringan — file audio rusak dan respons API aneh itu normal, bukan kasus luar biasa.
+
+**View tetap tipis.** Tanpa query database, tanpa panggilan jaringan, tanpa parsing di dalam `body`. Semua lewat ViewModel `@Observable`.
+
+**Daftar panjang wajib virtualized.** `LazyVStack` atau `List`. Perpustakaan 50.000 track harus tetap mulus.
+
+**Artwork disimpan sebagai path file, bukan BLOB.** Kolom `albums.artwork_path` menunjuk ke berkas cache. Menyimpan gambar di SQLite membengkakkan database dan memperlambat query.
+
+**Penulisan file selalu lewat `.partial`.** Tulis ke `nama.partial`, baru `rename` setelah selesai. Kalau tidak, scanner akan mengindeks file setengah jadi sebagai track rusak.
+
+---
+
+## Jebakan yang sudah pernah menggigit
+
+Ini bukan daftar teoretis — semuanya berasal dari respons archive.org yang nyata, terekam di `api-shapes.md`. Tapi `ArchiveKit` sendiri **belum ditulis**, jadi baca daftar ini sebagai spesifikasi yang harus dipenuhi, bukan perilaku yang sudah ada.
+
+**Metadata track hanya ada di file `original` milik Internet Archive.** File derivative (`.mp3` hasil transkode dari `.flac`) hanya punya `name`, `format`, `size`. Memilih derivative tanpa menyalin metadata dari original-nya membuat nomor track hilang dan urutan album jadi acak. Tanganinya di `AudioFileSelector.merge()`, dan tulis fungsi itu **bersamaan** dengan logika pemilihan varian — bukan menyusul. Uji regresinya kasus 3 di `test-cases.md`.
+
+**Tipe JSON dari Internet Archive tidak konsisten.** `creator`, `collection`, `subject` bisa String atau array String pada item berbeda. `size` dan `length` dikirim sebagai String. Semua field longgar dibungkus `IAValue` — pakai itu, jangan `String` atau `Int` langsung.
+
+**`length` punya dua format.** `"351.4"` (detik desimal) dan `"5:51"` / `"1:02:33"` (jam:menit:detik). Selalu lewat `IAValue.durationMS`.
+
+**Item Internet Archive yang tidak ada mengembalikan `{}` dengan status 200**, bukan 404. Periksa `IAMetadataEnvelope.isEmpty`.
+
+**Format tag berbeda per codec.** MP3 pakai ID3v2, FLAC pakai Vorbis comments, M4A pakai atom MP4. `AVAsset` menangani MP3 dan M4A dengan baik tapi lemah untuk FLAC — pakai TagLib untuk itu.
+
+**Artwork bisa tertanam di file atau berupa `cover.jpg` di folder.** Periksa keduanya, cache hasilnya ke disk, jangan ekstrak ulang setiap render.
+
+---
+
+## Lisensi dan atribusi
+
+Sebagian besar audio di Internet Archive berlisensi Creative Commons, dan **lisensi CC-BY mewajibkan atribusi.** Ini bukan formalitas hukum yang bisa ditunda ke nanti.
+
+- Kolom `tracks.license` dan `tracks.attribution` wajib terisi untuk setiap track hasil unduhan.
+- Halaman detail track wajib menampilkan kredit artis dan tautan ke sumber.
+- Item tanpa `licenseurl` diperlakukan sebagai `unknown` dengan `requiresAttribution = true` — default konservatif, sengaja.
+- Koleksi `etree` (rekaman konser live) punya ketentuan izin taper sendiri, bukan CC. Jangan asumsikan boleh redistribusi.
+
+Kalau ada fitur baru yang menyentuh track hasil unduhan, pastikan atribusinya ikut terbawa.
+
+---
+
+## Peta jalan
+
+Urutan ini disengaja — setiap tahap bergantung pada yang sebelumnya.
+
+Rincian per fase, termasuk estimasi dan risiko, ada di `RENCANA.md`.
+
+- [x] Skema database (`schema.sql`) — terverifikasi terpasang bersih di SQLite 3.51
+- [x] Fondasi: git, `.gitignore`, kerangka SwiftPM
+- [ ] `ArchiveKit`: model, decoder toleran, pemilihan file + `merge()`
+- [ ] `InternetArchiveSource` — perekat pencarian + metadata
+- [ ] Lapisan database GRDB + migrasi
+- [ ] Scanner perpustakaan lokal (walk folder, parse tag, indeks inkremental)
+- [ ] Audio engine (putar/jeda/seek/antrian, lalu gapless)
+- [ ] UI perpustakaan (grid album, daftar track, mini player)
+- [ ] Manajer unduhan (antrian, resume, retry backoff)
+- [ ] Pencarian via FTS5
+- [ ] Playlist
+- [ ] Poles: ReplayGain, pemantau folder, pintasan papan ketik
+
+---
+
+## Cara bekerja di proyek ini
+
+Baca `schema.sql` sebelum menyentuh apa pun yang berhubungan dengan data — struktur tabel adalah kontrak antar-modul.
+
+Kalau sebuah keputusan bertentangan dengan yang tertulis di sini, bilang dan jelaskan alasannya. Jangan diam-diam mengambil arah berbeda. Dokumen ini bisa salah atau usang — tapi perubahannya harus disadari, bukan tidak sengaja.
+
+Kalau ragu antara dua pendekatan dan keduanya masuk akal, tanya. Kalau salah satunya jelas lebih baik, kerjakan dan jelaskan kenapa.

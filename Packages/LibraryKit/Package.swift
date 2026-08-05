@@ -23,6 +23,10 @@ let package = Package(
                 "LibraryKit",
                 .product(name: "GRDB", package: "GRDB.swift")
             ],
+            // Berkas audio sungguhan: FLAC ber-Vorbis-comment, MP3 ber-ID3v2,
+            // dan dua berkas rusak. Menguji pembacaan tag dengan mock tidak ada
+            // gunanya — yang diuji justru perilaku AVFoundation.
+            resources: [.copy("Fixtures")],
             swiftSettings: [.swiftLanguageMode(.v6)]
         )
     ]

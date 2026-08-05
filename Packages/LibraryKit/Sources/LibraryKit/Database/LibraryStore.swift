@@ -280,4 +280,94 @@ public struct LibraryStore: Sendable {
             try db.execute(sql: "DELETE FROM tracks WHERE id = ?", arguments: [id])
         }
     }
+
+    // MARK: - Dukungan pemindaian
+
+    /// Peta `file_path` → `file_mtime` untuk berkas di bawah satu folder.
+    ///
+    /// Inilah dasar pemindaian inkremental: berkas yang mtime-nya tidak berubah
+    /// tidak perlu dibuka sama sekali. Tanpa ini, memindai ulang perpustakaan
+    /// 50.000 track berarti membuka 50.000 berkas setiap kali.
+    public func fileModificationTimes(under folder: String) async throws -> [String: Int64?] {
+        let prefix = folder.hasSuffix("/") ? folder : folder + "/"
+        return try await writer.read { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT file_path, file_mtime FROM tracks
+                WHERE file_path IS NOT NULL AND file_path LIKE ? ESCAPE '\\'
+                """, arguments: [Self.escapeLike(prefix) + "%"])
+
+            return Dictionary(uniqueKeysWithValues: rows.map {
+                ($0["file_path"] as String, $0["file_mtime"] as Int64?)
+            })
+        }
+    }
+
+    /// `LIKE` memperlakukan `%` dan `_` sebagai wildcard, dan nama folder boleh
+    /// mengandung keduanya.
+    static func escapeLike(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "%", with: "\\%")
+            .replacingOccurrences(of: "_", with: "\\_")
+    }
+
+    /// Menghapus track lokal yang berkasnya sudah tidak ada di disk.
+    ///
+    /// Hanya `source = 'local'`: track hasil unduhan Internet Archive yang
+    /// berkasnya hilang tetap dipertahankan sebagai baris tanpa `file_path`,
+    /// supaya bisa diunduh ulang tanpa kehilangan riwayat dan favoritnya.
+    @discardableResult
+    public func pruneMissingFiles(under folder: String, keeping presentPaths: Set<String>) async throws -> Int {
+        let prefix = folder.hasSuffix("/") ? folder : folder + "/"
+        return try await writer.write { db in
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT id, file_path, source FROM tracks
+                WHERE file_path IS NOT NULL AND file_path LIKE ? ESCAPE '\\'
+                """, arguments: [Self.escapeLike(prefix) + "%"])
+
+            var removed = 0
+            for row in rows {
+                let path = row["file_path"] as String
+                guard !presentPaths.contains(path) else { continue }
+                let id = row["id"] as Int64
+
+                if (row["source"] as String? ?? "local") == "local" {
+                    try db.execute(sql: "DELETE FROM tracks WHERE id = ?", arguments: [id])
+                } else {
+                    // Berasal dari unduhan: pertahankan barisnya, lupakan berkasnya.
+                    try db.execute(sql: """
+                        UPDATE tracks SET file_path = NULL, file_size = NULL, file_mtime = NULL
+                        WHERE id = ?
+                        """, arguments: [id])
+                }
+                removed += 1
+            }
+            return removed
+        }
+    }
+
+    /// Album yang belum punya sampul, beserta satu berkas contoh untuk diekstrak.
+    public func albumsNeedingArtwork() async throws -> [(albumID: Int64, filePath: String)] {
+        try await writer.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT al.id AS album_id, MIN(t.file_path) AS file_path
+                FROM albums al
+                JOIN tracks t ON t.album_id = al.id
+                WHERE al.artwork_path IS NULL AND t.file_path IS NOT NULL
+                GROUP BY al.id
+                """)
+            .compactMap { row in
+                guard let path = row["file_path"] as String? else { return nil }
+                return (row["album_id"] as Int64, path)
+            }
+        }
+    }
+
+    public func setArtwork(albumID: Int64, path: String, hash: String) async throws {
+        try await writer.write { db in
+            try db.execute(sql: """
+                UPDATE albums SET artwork_path = ?, artwork_hash = ? WHERE id = ?
+                """, arguments: [path, hash, albumID])
+        }
+    }
 }

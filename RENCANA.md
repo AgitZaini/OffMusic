@@ -378,6 +378,33 @@ uji bahwa menghapus track juga menghapus baris FTS-nya (regresi untuk cacat A).
 > Kalau ternyata menyulitkan, keputusannya diambil di sini — bukan setelah scanner
 > selesai ditulis. Rencana cadangan: tunda FLAC, jalan dulu dengan `AVAsset` saja.
 
+> **Status: selesai. 74 uji lulus.**
+>
+> **TagLib tidak jadi dipakai — dependensi non-Swift proyek ini nol.** Spike-nya
+> menguji premisnya lebih dulu, bukan langsung membangun bridge: `AVAsset` di
+> macOS 26 mengekspos `AVMetadataFormat.org.xiph.vorbis-comment` dan
+> mengembalikan **seluruh** tag FLAC, termasuk `ALBUMARTIST`, `TRACKNUMBER`, dan
+> `DISCNUMBER`. Diverifikasi dengan FLAC ber-Vorbis-comment buatan sendiri dan
+> MP3 ber-ID3v2 nyata dari archive.org, keduanya kini jadi fixture permanen.
+> Klaim "AVFoundation lemah untuk FLAC" di `CLAUDE.md` sudah usang dan sudah
+> dikoreksi. Risiko terbesar di tabel bawah dengan begitu hilang, bukan
+> ditangani.
+>
+> **Bug path yang ditemukan lewat uji:** `FileManager.enumerator` menghasilkan
+> path yang sudah diresolusi (`/private/var/...`), sementara
+> `resolvingSymlinksInPath()` justru **membuang** awalan `/private` dan
+> menghasilkan `/var/...`. Keduanya "benar" menurut Foundation. Akibatnya
+> pencocokan prefix tidak pernah cocok: pemindaian inkremental tidak mengenali
+> satu pun berkas lama sehingga seluruh perpustakaan dibaca ulang setiap kali,
+> dan tidak ada berkas hilang yang terdeteksi. Kena ke folder mana pun di bawah
+> symlink — termasuk folder musik yang ditautkan ke drive eksternal.
+> Perbaikannya: **kedua sisi** dilewatkan fungsi kanonikalisasi yang sama.
+>
+> Track hasil unduhan yang berkasnya hilang tidak dihapus barisnya — hanya
+> `file_path`-nya dilupakan, supaya riwayat putar, status favorit, dan atribusi
+> lisensinya tidak ikut hilang. Hanya `source = 'local'` yang benar-benar
+> dihapus.
+
 ### Fase 4 — PlayerKit · ~3 hari
 
 - `AVAudioEngine` + `AVAudioPlayerNode` di antrian serial khusus.
@@ -414,7 +441,7 @@ sumber** (wajib untuk CC-BY), lalu ReplayGain, pemantau folder, pintasan papan k
 
 | Risiko | Dampak | Penanganan |
 |---|---|---|
-| Bridge TagLib C++ sulit di SwiftPM | Fase 3 molor | Spike setengah hari di awal Fase 3; cadangan: `AVAsset` saja, FLAC ditunda |
+| ~~Bridge TagLib C++ sulit di SwiftPM~~ | — | **Hilang.** `AVAsset` membaca Vorbis comments dengan baik di macOS 26; TagLib tidak dipakai sama sekali |
 | Gapless tidak semulus harapan | alasan utama proyek ini native jadi goyah | Prototipe penjadwalan buffer lebih awal, di akhir Fase 4 |
 | Xcode belum siap saat Fase 5 tiba | UI tertahan | Unduh sejak Fase 0; Fase 1–4 tidak terpengaruh |
 | Metadata Internet Archive lebih berantakan dari contoh | data perpustakaan kotor | Decoder toleran + uji terhadap item nyata dari beberapa koleksi |

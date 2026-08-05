@@ -34,7 +34,7 @@ Jangan usulkan atau bangun hal-hal berikut — semuanya sudah ditolak secara sad
 | UI | SwiftUI | `NSViewRepresentable` hanya kalau benar-benar perlu |
 | Audio | `AVAudioEngine` + `AVAudioPlayerNode` | Bukan `AVPlayer` — lihat alasan di bawah |
 | Database | SQLite via **GRDB.swift** | Skema ditulis tangan, bukan SwiftData |
-| Metadata tag | `AVAsset` + TagLib (via bridge C++) | AVFoundation lemah untuk FLAC/Vorbis |
+| Metadata tag | `AVAsset` saja | AVFoundation membaca Vorbis comments dengan baik — lihat catatan |
 | Jaringan | `URLSession` async/await | Tanpa Alamofire |
 | Now Playing | `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` | Integrasi lockscreen & tombol media |
 
@@ -165,7 +165,9 @@ Ini bukan daftar teoretis — semuanya berasal dari respons archive.org yang nya
 
 **Item Internet Archive yang tidak ada mengembalikan `{}` dengan status 200**, bukan 404. Periksa `IAMetadataEnvelope.isEmpty`.
 
-**Format tag berbeda per codec.** MP3 pakai ID3v2, FLAC pakai Vorbis comments, M4A pakai atom MP4. `AVAsset` menangani MP3 dan M4A dengan baik tapi lemah untuk FLAC — pakai TagLib untuk itu.
+**Format tag berbeda per codec.** MP3 pakai ID3v2, FLAC pakai Vorbis comments, M4A pakai atom MP4. `MetadataReader` memetakan ketiganya lewat nama kunci mentah, karena `AVAsset` mengembalikan `TIT2` untuk MP3 dan `TITLE` untuk FLAC — bukan kunci umum yang seragam.
+
+> **Catatan: TagLib dihapus dari rencana.** Dokumen ini sebelumnya menyebut `AVAsset` lemah untuk FLAC dan mensyaratkan bridge C++ ke TagLib. Itu sudah tidak berlaku di macOS 26: `AVAsset` mengekspos `AVMetadataFormat.org.xiph.vorbis-comment` dan mengembalikan seluruh tag FLAC, termasuk `ALBUMARTIST`, `TRACKNUMBER`, dan `DISCNUMBER`. Diverifikasi langsung dengan berkas FLAC ber-Vorbis-comment dan MP3 ber-ID3v2 nyata dari archive.org. Dengan begitu proyek ini tidak punya dependensi non-Swift sama sekali. Kalau nanti ada format yang benar-benar tidak tertangani, barulah TagLib dipertimbangkan lagi — jangan ditambahkan tanpa berkas yang membuktikan perlunya.
 
 **Artwork bisa tertanam di file atau berupa `cover.jpg` di folder.** Periksa keduanya, cache hasilnya ke disk, jangan ekstrak ulang setiap render.
 
@@ -195,7 +197,7 @@ Rincian per fase, termasuk estimasi dan risiko, ada di `RENCANA.md`.
 - [x] `ArchiveKit`: model, decoder toleran, pemilihan file + `merge()`
 - [x] `InternetArchiveSource` — perekat pencarian + metadata
 - [x] Lapisan database GRDB + migrasi
-- [ ] Scanner perpustakaan lokal (walk folder, parse tag, indeks inkremental)
+- [x] Scanner perpustakaan lokal (walk folder, parse tag, indeks inkremental)
 - [ ] Audio engine (putar/jeda/seek/antrian, lalu gapless)
 - [ ] UI perpustakaan (grid album, daftar track, mini player)
 - [ ] Manajer unduhan (antrian, resume, retry backoff)

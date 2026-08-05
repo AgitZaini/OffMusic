@@ -106,8 +106,10 @@ ujinya sudah ditulis lebih dulu di `test-cases.md`.
 > isinya dipindahkan ke `Tests/` sebagai swift-testing. Proyek ini memakai
 > **swift-testing**, bukan XCTest: `@Test`, `#expect`, `@Suite`.
 >
-> Uji yang menyentuh jaringan ditandai `.tags(.jaringan)` agar bisa dilewati
-> dengan `swift test --skip-tag jaringan`.
+> Uji yang menyentuh jaringan ditandai `.tags(.jaringan)` **dan** digerbangi
+> `.enabled(if:)` lewat variabel lingkungan, karena SwiftPM ternyata tidak
+> menyediakan penyaringan berdasarkan tag di baris perintah — `--skip-tag` tidak
+> ada. Nyalakan dengan `OFFMUSIC_UJI_JARINGAN=1 swift test`.
 
 ### 2.4 `schema.sql` punya dua cacat — perbaiki mumpung belum ada data
 

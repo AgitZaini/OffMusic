@@ -51,11 +51,14 @@ OffMusic/
 ├── CLAUDE.md
 ├── schema.sql                    # sumber kebenaran skema database
 ├── RENCANA.md                    # rencana pengembangan + kondisi terkini
-├── OffMusic/                     # target aplikasi (belum ada — butuh Xcode, Fase 5)
-│   ├── App/                      # entry point, AppDelegate, DI container
+├── Package.swift                 # target aplikasi (executable SwiftPM)
+├── OffMusic/                     # sumber aplikasi
+│   ├── App/                      # entry point, AppDelegate, DI container, mode potret
+│   ├── Design/                   # Theme.swift, komponen bersama
 │   ├── Views/                    # SwiftUI — hanya presentasi
-│   ├── ViewModels/               # @Observable, satu per layar
-│   └── Resources/
+│   └── ViewModels/               # @Observable, satu per layar
+├── Scripts/
+│   └── bundle-app.sh             # merakit .app dari binari SwiftPM
 ├── Packages/
 │   ├── ArchiveKit/               # klien Internet Archive
 │   │   └── Sources/ArchiveKit/
@@ -104,6 +107,20 @@ sqlite3 ~/Library/Application\ Support/OffMusic/library.db < schema.sql
 # Inspeksi database saat debugging
 sqlite3 ~/Library/Application\ Support/OffMusic/library.db
 ```
+
+**Aplikasi dibangun lewat SwiftPM, bukan target aplikasi Xcode.** `swift build` menghasilkan binari; `Scripts/bundle-app.sh` membungkusnya jadi `.app` lengkap dengan `Info.plist`. Tanpa `Info.plist`, macOS memperlakukannya sebagai proses baris perintah — tanpa menu bar, tanpa ikon Dock.
+
+```bash
+swift build && ./Scripts/bundle-app.sh debug && open .build/debug/OffMusic.app
+```
+
+**Periksa tampilan lewat mode potret**, jangan hanya membaca kode:
+
+```bash
+swift run OffMusic --snapshot /tmp/potret
+```
+
+Mode ini merender layar ke PNG tanpa membuka jendela dan tanpa izin perekaman layar. `ImageRenderer` tidak bisa merender isi `ScrollView` maupun wadah `Lazy…`, jadi `Snapshot.swift` menyusun ulang isinya dengan tumpukan biasa memakai komponen yang sama — yang diverifikasi komponen dan temanya, bukan perilaku menggulirnya.
 
 **Uji memakai swift-testing** (`import Testing`, `@Test`, `#expect`), bukan XCTest. Butuh Xcode terpasang — XCTest maupun swift-testing ikut Xcode, tidak ada di Command Line Tools.
 
@@ -199,7 +216,7 @@ Rincian per fase, termasuk estimasi dan risiko, ada di `RENCANA.md`.
 - [x] Lapisan database GRDB + migrasi
 - [x] Scanner perpustakaan lokal (walk folder, parse tag, indeks inkremental)
 - [x] Audio engine (putar/jeda/seek/antrian, lalu gapless)
-- [ ] UI perpustakaan (grid album, daftar track, mini player)
+- [x] UI perpustakaan (grid album, daftar track, mini player)
 - [ ] Manajer unduhan (antrian, resume, retry backoff)
 - [ ] Pencarian via FTS5
 - [ ] Playlist

@@ -20,3 +20,6 @@ xcuserdata/
 
 # Berkas unduhan setengah jadi
 *.partial
+
+# Bundel .app hasil rakitan
+*.app

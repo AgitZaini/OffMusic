@@ -453,6 +453,34 @@ Titik pertama Xcode benar-benar wajib. Target aplikasi, DI container,
 mini player. `LazyVStack`/`List` sejak awal — target 50.000 track. View tipis,
 seluruh query lewat ViewModel `@Observable`.
 
+> **Status: sebagian selesai.** Shell, tema, grid album, detail album, daftar
+> lagu, pencarian, antrian, mini player, dan panel "sedang diputar" sudah jalan
+> dan terverifikasi merender benar. `MPNowPlayingInfoCenter` /
+> `MPRemoteCommandCenter` **belum** — dipindahkan ke Fase 7 bersama pintasan
+> papan ketik, karena keduanya integrasi sistem, bukan UI.
+>
+> **Aplikasi dibangun sebagai executable SwiftPM, bukan target aplikasi Xcode.**
+> `Scripts/bundle-app.sh` merakit `.app`-nya. Alasannya praktis: seluruh proyek
+> tetap bisa dibangun dan diuji dari baris perintah, dan `.xcodeproj` yang
+> ditulis tangan justru rapuh. Xcode tetap bisa membuka `Package.swift`
+> langsung kalau perlu editor.
+>
+> **Tampilan diverifikasi lewat mode potret** (`--snapshot`), yang merender
+> layar ke PNG memakai `ImageRenderer` tanpa membuka jendela. Ini menangkap tiga
+> cacat nyata yang tidak terlihat dari membaca kode: `Slider` bawaan AppKit
+> merender kuning mencolok dan mengabaikan warna aksen, judul panel meleset dari
+> tengah karena ikut arus `HStack`, dan keadaan pemutaran tidak pernah sampai ke
+> UI karena `PlayerViewModel.start()` belum dipanggil.
+>
+> Batas mode potret: `ImageRenderer` tidak merender isi `ScrollView` maupun
+> wadah `Lazy…`. Wadah itu tetap dipakai di aplikasi sungguhan — 50.000 track
+> wajib virtualized — jadi yang diverifikasi komponen dan temanya, bukan
+> perilaku menggulirnya.
+>
+> Pemindaian otomatis saat aplikasi dibuka ditambahkan. Karena inkremental,
+> biayanya kecil, dan gunanya menangkap berkas yang berubah selagi aplikasi
+> tertutup.
+
 ### Fase 6 — DownloadKit · ~3 hari
 
 Antrian dari tabel `downloads`; maksimal 2–3 unduhan bersamaan; tulis `.partial`

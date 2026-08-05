@@ -217,7 +217,7 @@ Rincian per fase, termasuk estimasi dan risiko, ada di `RENCANA.md`.
 - [x] Scanner perpustakaan lokal (walk folder, parse tag, indeks inkremental)
 - [x] Audio engine (putar/jeda/seek/antrian, lalu gapless)
 - [x] UI perpustakaan (grid album, daftar track, mini player)
-- [ ] Manajer unduhan (antrian, resume, retry backoff)
+- [x] Manajer unduhan (antrian, resume, retry backoff)
 - [ ] Pencarian via FTS5
 - [ ] Playlist
 - [ ] Poles: ReplayGain, pemantau folder, pintasan papan ketik

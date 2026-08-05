@@ -27,8 +27,22 @@ public enum Migrations {
             try db.execute(sql: v1)
         }
 
+        migrator.registerMigration("v2-download-md5") { db in
+            try db.execute(sql: v2)
+        }
+
         return migrator
     }
+
+    /// Menyimpan md5 yang dilaporkan respons metadata Internet Archive, supaya
+    /// berkas bisa diverifikasi setelah unduhan selesai.
+    ///
+    /// Nilainya diketahui saat pekerjaan dimasukkan ke antrian, jauh sebelum
+    /// unduhannya jalan — kalau tidak disimpan di baris antrian, ia hilang
+    /// begitu aplikasi ditutup, dan berkas rusak baru ketahuan saat diputar.
+    static let v2 = """
+        ALTER TABLE downloads ADD COLUMN expected_md5 TEXT;
+        """
 
     /// Snapshot beku dari `schema.sql` per 2026-08-05. Jangan diedit.
     ///

@@ -32,6 +32,11 @@ struct MigrationTests {
               AND name NOT LIKE 'grdb_%'
               -- tabel bayangan milik FTS5, dibuat otomatis
               AND name NOT LIKE 'tracks_fts_%'
+              -- Teks CREATE TABLE dibandingkan lewat PRAGMA table_info di uji
+              -- lain: ALTER TABLE ADD COLUMN mengubah teksnya tanpa mengubah
+              -- strukturnya. Index, view, dan trigger tidak tersentuh ALTER,
+              -- jadi teksnya masih perbandingan yang sah.
+              AND type <> 'table'
             ORDER BY type, name
             """)
         .map { row in
@@ -43,7 +48,60 @@ struct MigrationTests {
         }
     }
 
-    @Test("migrasi v1 menghasilkan skema yang sama persis dengan schema.sql")
+    /// Kolom tiap tabel, apa adanya menurut SQLite.
+    ///
+    /// Dibandingkan lewat `PRAGMA table_info`, bukan teks `CREATE TABLE`, karena
+    /// migrasi memakai `ALTER TABLE ADD COLUMN`: SQLite menyambungkan kolom baru
+    /// ke ujung teks DDL yang tersimpan, sehingga teksnya **selalu** berbeda dari
+    /// `schema.sql` yang ditulis tangan meski strukturnya identik. Yang penting
+    /// nama, tipe, NOT NULL, nilai default, dan urutan kolomnya sama.
+    static func columns(of db: Database) throws -> [String: [String]] {
+        let tables = try String.fetchAll(db, sql: """
+            SELECT name FROM sqlite_master
+            WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+              AND name NOT LIKE 'grdb_%' AND name NOT LIKE 'tracks_fts%'
+            ORDER BY name
+            """)
+
+        var result: [String: [String]] = [:]
+        for table in tables {
+            result[table] = try Row.fetchAll(db, sql: "PRAGMA table_info(\(table))")
+                .map { row in
+                    let name = row["name"] as String
+                    let type = row["type"] as String? ?? ""
+                    let notNull = (row["notnull"] as Int? ?? 0) != 0 ? " NOT NULL" : ""
+                    let def = (row["dflt_value"] as String?).map { " DEFAULT \($0)" } ?? ""
+                    let pk = (row["pk"] as Int? ?? 0) != 0 ? " PK" : ""
+                    return "\(name) \(type)\(notNull)\(def)\(pk)"
+                }
+        }
+        return result
+    }
+
+    @Test("migrasi menghasilkan kolom yang sama persis dengan schema.sql")
+    func migrationColumnsMatchSchemaFile() throws {
+        let migrated = try LibraryDatabase.inMemory()
+        let fromMigration = try migrated.writer.read(Self.columns)
+
+        let fresh = try DatabaseQueue()
+        try fresh.writeWithoutTransaction { db in
+            try db.execute(sql: SchemaTests.schemaSQL)
+        }
+        let fromFile = try fresh.read(Self.columns)
+
+        #expect(Set(fromMigration.keys) == Set(fromFile.keys), "daftar tabelnya berbeda")
+
+        for (table, columns) in fromMigration {
+            guard let counterpart = fromFile[table] else { continue }
+            #expect(columns == counterpart, """
+                kolom tabel \(table) berbeda
+                  migrasi   : \(columns)
+                  schema.sql: \(counterpart)
+                """)
+        }
+    }
+
+    @Test("migrasi menghasilkan index, view, dan trigger yang sama dengan schema.sql")
     func migrationMatchesSchemaFile() throws {
         // Jalur yang dipakai aplikasi saat berjalan.
         let migrated = try LibraryDatabase.inMemory()

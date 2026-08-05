@@ -490,6 +490,33 @@ lalu `rename`; resume `Range` + `ETag`; backoff eksponensial dan hormati
 **Wajib:** setiap track hasil unduhan mengisi `license` dan `attribution`.
 Ini persyaratan lisensi CC-BY, bukan penyempurnaan yang bisa ditunda.
 
+> **Status: selesai. 38 uji lulus.**
+>
+> **Migrasi `v2` menambahkan kolom `downloads.expected_md5`** — perubahan skema
+> pertama lewat jalur migrasi, dan uji kesetaraan dari Fase 2 langsung
+> menangkap ketidakcocokannya. Ternyata perbandingannya terlalu ketat: teks
+> `CREATE TABLE` yang tersimpan **selalu** berubah setelah
+> `ALTER TABLE ADD COLUMN`, meski strukturnya identik. Ujinya sekarang
+> membandingkan kolom lewat `PRAGMA table_info`, dan `schema.sql` menaruh kolom
+> barunya paling akhir supaya urutan kolom instalasi baru sama dengan yang
+> di-upgrade.
+>
+> **Bug nyata yang ditemukan lewat uji resume:** isi buffer yang belum sempat
+> ditulis ke disk hilang saat sambungan putus — sampai 64 KB data yang sudah
+> berhasil diunduh terbuang setiap kali terputus, dan unduhan yang putus sebelum
+> buffer pertama penuh kehilangan **semuanya**, sehingga tidak ada titik untuk
+> melanjutkan sama sekali. Diverifikasi lewat mutasi: dengan perbaikan itu
+> dicabut, uji resume langsung gagal.
+>
+> Lisensi dan atribusi ditulis **saat pekerjaan masuk antrian**, bukan setelah
+> unduhan selesai. Kalau ditunda, track yang unduhannya gagal tersimpan tanpa
+> kredit — dan itu membuat pemakaian CC-BY tidak sah.
+>
+> **Belum ada UI-nya.** `DownloadKit` lengkap dan teruji, tapi belum ada layar
+> untuk mencari di Internet Archive dan memasukkan track ke antrian, jadi
+> fiturnya belum bisa dijangkau pengguna. Layar penemuan itu tidak terdaftar
+> sebagai fase tersendiri di peta jalan — perlu diputuskan mau ditaruh di mana.
+
 ### Fase 7 — Pencarian FTS5, Playlist, Poles · ~4 hari
 
 Pencarian lewat `tracks_fts` (query sudah menyusut berkat perbaikan cacat A),

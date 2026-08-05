@@ -219,7 +219,15 @@ CREATE TABLE downloads (
 
     created_at      INTEGER NOT NULL DEFAULT (unixepoch()),
     started_at      INTEGER,
-    completed_at    INTEGER
+    completed_at    INTEGER,
+
+    -- md5 dari respons metadata; diverifikasi setelah unduhan selesai.
+    -- Berkas rusak lebih baik ketahuan sekarang daripada saat diputar.
+    --
+    -- Ditaruh paling akhir dengan sengaja: kolom ini datang dari migrasi v2, dan
+    -- ALTER TABLE ADD COLUMN selalu menambahkannya di ujung. Menaruhnya di
+    -- tengah membuat urutan kolom instalasi baru berbeda dari yang di-upgrade.
+    expected_md5    TEXT
 ) STRICT;
 
 CREATE UNIQUE INDEX idx_downloads_target ON downloads(source, identifier, file_name)

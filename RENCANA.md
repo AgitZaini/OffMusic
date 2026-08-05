@@ -307,6 +307,26 @@ Yang tidak boleh terlewat:
 **Selesai bila:** `swift test --package-path Packages/ArchiveKit` hijau untuk ke-10
 kasus uji, tanpa jaringan.
 
+> **Status: selesai.** 43 uji lulus — 39 tanpa jaringan, 4 sapuan lintas-koleksi
+> yang digerbangi `OFFMUSIC_UJI_JARINGAN=1`.
+>
+> Dua temuan di luar dokumen:
+>
+> 1. **`mediatype:audio` saja menyembunyikan seluruh koleksi `etree`.** Item
+>    rekaman konser bermediatype `etree`, bukan `audio` — sekitar 300.000 item
+>    tidak pernah muncul. Contoh query ketiga di `api-shapes.md` juga terkena dan
+>    sudah dikoreksi. `InternetArchiveSource` sekarang selalu memakai
+>    `(mediatype:audio OR mediatype:etree)`.
+>
+> 2. **Kasus 10 di `test-cases.md` ambigu.** "Track tanpa nomor ditempatkan di
+>    akhir" ternyata berarti akhir seluruh daftar, bukan akhir disc-nya sendiri.
+>    Mengurutkan disc lebih dulu membuat track tanpa nomor menyelip di antara
+>    disc 1 dan disc 2, jadi pemeriksaan `trackNo == nil` dijadikan kunci pertama.
+>
+> Berkas `License.swift` ditambahkan di luar empat berkas yang didaftar
+> `CLAUDE.md` — pemetaan lisensi dan pembentukan teks atribusi cukup berdiri
+> sendiri untuk tidak dititipkan ke `ArchiveWire.swift`.
+
 ### Fase 2 — LibraryKit / Database · ~2 hari
 
 - GRDB sebagai satu-satunya dependensi.

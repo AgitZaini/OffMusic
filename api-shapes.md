@@ -54,10 +54,21 @@ Yang perlu diperhatikan:
 ```
 mediatype:audio AND collection:netlabels AND licenseurl:[* TO *]
 mediatype:audio AND creator:("Nine Inch Nails")
-mediatype:audio AND collection:etree AND date:[1977-01-01 TO 1977-12-31]
+(mediatype:audio OR mediatype:etree) AND collection:etree AND date:[1977-01-01 TO 1977-12-31]
 ```
 
 `licenseurl:[* TO *]` menyaring hanya item yang punya field lisensi — berguna kalau ingin memastikan atribusinya jelas.
+
+### `mediatype:audio` saja tidak cukup
+
+Item di koleksi `etree` bermediatype **`etree`**, bukan `audio`. Menyaring hanya dengan `mediatype:audio` membuat seluruh koleksi rekaman konser — sekitar 300.000 item — tidak pernah muncul di hasil pencarian:
+
+```
+q=mediatype:audio AND collection:etree                        → numFound: 0
+q=(mediatype:audio OR mediatype:etree) AND collection:etree   → numFound: 292970
+```
+
+Karena itu `InternetArchiveSource` selalu memakai `(mediatype:audio OR mediatype:etree)`. Versi sebelumnya dari contoh ketiga di atas memakai `mediatype:audio AND collection:etree` dan mengembalikan nol hasil — sudah diperbaiki.
 
 ---
 
@@ -158,7 +169,7 @@ Daftar ini tidak lengkap. Perlakukan `format` tak dikenal sebagai peringkat mene
 
 | Koleksi | Isi | Catatan lisensi |
 |---|---|---|
-| `etree` | Rekaman konser live | Kebijakan izin taper, **bukan** CC. Boleh diunduh, tidak boleh diredistribusi. |
+| `etree` | Rekaman konser live | Kebijakan izin taper, **bukan** CC. Boleh diunduh, tidak boleh diredistribusi. Ber-`mediatype: etree` — lihat catatan di atas. |
 | `audio_music` | Musik umum | Bervariasi — periksa `licenseurl` per item |
 | `netlabels` | Rilisan netlabel | Umumnya CC, metadatanya relatif rapi |
 | `78rpm` | Digitalisasi piringan 78 rpm | Banyak yang domain publik |

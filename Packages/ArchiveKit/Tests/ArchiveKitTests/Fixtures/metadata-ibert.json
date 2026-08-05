@@ -1,0 +1,59 @@
+{
+  "created": 1494813607,
+  "dir": "/28/items/IbertEscales",
+  "files": [
+    {
+      "name": "01.I.Palermo.mp3",
+      "source": "original",
+      "format": "VBR MP3",
+      "length": "351.4",
+      "size": "8419768",
+      "md5": "7c2c00ee00c1e4b2e0f2f51a50fa0259",
+      "title": "01. I. Palermo",
+      "album": "IBERT: Escales",
+      "genre": "classical",
+      "track": "1/3",
+      "artist": "Artur Rodzinski, New York Philharmonic Orchestra"
+    },
+    {
+      "name": "01.I.Palermo.flac",
+      "source": "derivative",
+      "original": "01.I.Palermo.mp3",
+      "format": "Flac",
+      "length": "351.4",
+      "size": "31000000"
+    },
+    {
+      "name": "__ia_thumb.jpg",
+      "source": "original",
+      "format": "Item Tile",
+      "size": "12345"
+    },
+    {
+      "name": "IbertEscales_spectrogram.png",
+      "source": "derivative",
+      "format": "Spectrogram",
+      "size": "99999"
+    },
+    {
+      "name": "IbertEscales_archive.torrent",
+      "source": "original",
+      "format": "Archive BitTorrent",
+      "size": "5555"
+    }
+  ],
+  "files_count": 12,
+  "item_size": 20490899,
+  "metadata": {
+    "identifier": "IbertEscales",
+    "mediatype": "audio",
+    "collection": ["78rpm", "audio_music"],
+    "title": "IBERT: Escales",
+    "creator": "Artur Rodzinski, conductor",
+    "licenseurl": "http://creativecommons.org/licenses/by-nc-sa/3.0/",
+    "date": "1945",
+    "year": "1945"
+  },
+  "server": "ia800504.us.archive.org",
+  "workable_servers": ["ia800504.us.archive.org", "ia600504.us.archive.org"]
+}

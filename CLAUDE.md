@@ -57,11 +57,12 @@ OffMusic/
 │   ├── ViewModels/               # @Observable, satu per layar
 │   └── Resources/
 ├── Packages/
-│   ├── ArchiveKit/               # klien Internet Archive (BELUM ditulis — Fase 1)
+│   ├── ArchiveKit/               # klien Internet Archive
 │   │   └── Sources/ArchiveKit/
 │   │       ├── MusicSource.swift        # protokol + model domain
+│   │       ├── License.swift            # pemetaan licenseurl + atribusi
 │   │       ├── ArchiveWire.swift        # model Codable + decoder toleran
-│   │       ├── AudioFileSelector.swift  # pemilihan file audio
+│   │       ├── AudioFileSelector.swift  # pemilihan file audio + merge()
 │   │       └── InternetArchiveSource.swift
 │   ├── LibraryKit/               # database, scanner, model
 │   │   └── Sources/LibraryKit/
@@ -106,10 +107,10 @@ sqlite3 ~/Library/Application\ Support/OffMusic/library.db
 
 **Uji memakai swift-testing** (`import Testing`, `@Test`, `#expect`), bukan XCTest. Butuh Xcode terpasang — XCTest maupun swift-testing ikut Xcode, tidak ada di Command Line Tools.
 
-Uji yang menyentuh jaringan ditandai `.tags(.jaringan)` supaya bisa dilewati:
+Uji yang menyentuh jaringan **mati secara default**. SwiftPM belum punya opsi penyaringan berdasarkan tag, jadi gerbangnya variabel lingkungan:
 
 ```bash
-swift test --package-path Packages/ArchiveKit --skip-tag jaringan
+OFFMUSIC_UJI_JARINGAN=1 swift test --package-path Packages/ArchiveKit
 ```
 
 Sebelum menyatakan pekerjaan selesai, jalankan build dan test. Jangan lapor "selesai" berdasarkan pembacaan kode saja.
@@ -154,7 +155,7 @@ Skema lengkap ada di `schema.sql`. Yang paling sering salah:
 
 ## Jebakan yang sudah pernah menggigit
 
-Ini bukan daftar teoretis — semuanya berasal dari respons archive.org yang nyata, terekam di `api-shapes.md`. Tapi `ArchiveKit` sendiri **belum ditulis**, jadi baca daftar ini sebagai spesifikasi yang harus dipenuhi, bukan perilaku yang sudah ada.
+Ini bukan daftar teoretis — semuanya berasal dari respons archive.org yang nyata, terekam di `api-shapes.md`. Semuanya sudah ditangani di `ArchiveKit` dan punya uji regresinya masing-masing; daftar ini ada supaya tidak ada yang "menyederhanakan" penanganannya kembali.
 
 **Metadata track hanya ada di file `original` milik Internet Archive.** File derivative (`.mp3` hasil transkode dari `.flac`) hanya punya `name`, `format`, `size`. Memilih derivative tanpa menyalin metadata dari original-nya membuat nomor track hilang dan urutan album jadi acak. Tanganinya di `AudioFileSelector.merge()`, dan tulis fungsi itu **bersamaan** dengan logika pemilihan varian — bukan menyusul. Uji regresinya kasus 3 di `test-cases.md`.
 
@@ -191,8 +192,8 @@ Rincian per fase, termasuk estimasi dan risiko, ada di `RENCANA.md`.
 
 - [x] Skema database (`schema.sql`) — terverifikasi terpasang bersih di SQLite 3.51
 - [x] Fondasi: git, `.gitignore`, kerangka SwiftPM
-- [ ] `ArchiveKit`: model, decoder toleran, pemilihan file + `merge()`
-- [ ] `InternetArchiveSource` — perekat pencarian + metadata
+- [x] `ArchiveKit`: model, decoder toleran, pemilihan file + `merge()`
+- [x] `InternetArchiveSource` — perekat pencarian + metadata
 - [ ] Lapisan database GRDB + migrasi
 - [ ] Scanner perpustakaan lokal (walk folder, parse tag, indeks inkremental)
 - [ ] Audio engine (putar/jeda/seek/antrian, lalu gapless)

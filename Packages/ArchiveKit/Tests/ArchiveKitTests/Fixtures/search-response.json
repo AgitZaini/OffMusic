@@ -1,0 +1,29 @@
+{
+  "responseHeader": { "status": 0, "QTime": 12 },
+  "response": {
+    "numFound": 18432,
+    "start": 0,
+    "docs": [
+      {
+        "identifier": "IbertEscales",
+        "title": "IBERT: Escales",
+        "creator": "Artur Rodzinski, conductor",
+        "collection": ["78rpm", "audio_music"],
+        "licenseurl": "http://creativecommons.org/licenses/by-nc-sa/3.0/",
+        "year": "1945",
+        "downloads": 3421
+      },
+      {
+        "identifier": "gd1977-05-08.sbd.hicks",
+        "title": "Grateful Dead Live at Barton Hall",
+        "creator": ["Grateful Dead", "Betty Cantor-Jackson"],
+        "collection": "etree",
+        "year": 1977,
+        "downloads": "88012"
+      },
+      {
+        "identifier": "minimal-item"
+      }
+    ]
+  }
+}

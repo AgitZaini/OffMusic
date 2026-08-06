@@ -62,7 +62,20 @@ public struct LibraryScanner: Sendable {
     ) async throws -> Result {
         var total = Result()
         for folder in try await folders.all() {
-            let result = try await scan(folder: URL(fileURLWithPath: folder.path), onProgress: onProgress)
+            // Folder diakses lewat bookmark-nya, bukan lewat path apa adanya:
+            // di aplikasi yang disandbox, path tidak membawa izin apa pun dan
+            // penelusurannya akan mengembalikan folder kosong tanpa error.
+            let (url, isStale) = folder.resolvedURL()
+
+            if isStale, let refreshed = try? SecurityScopedFolder.makeBookmark(for: url) {
+                // Bookmark usang masih bisa dipakai sekali; disegarkan supaya
+                // tetap berguna di sesi berikutnya.
+                try? await folders.updateBookmark(id: folder.id, bookmark: refreshed)
+            }
+
+            let result = try await SecurityScopedFolder.withAccess(to: url) {
+                try await scan(folder: url, onProgress: onProgress)
+            }
             total.added += result.added
             total.updated += result.updated
             total.skipped += result.skipped

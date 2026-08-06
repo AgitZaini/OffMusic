@@ -31,6 +31,10 @@ public enum Migrations {
             try db.execute(sql: v2)
         }
 
+        migrator.registerMigration("v3-folder-bookmark") { db in
+            try db.execute(sql: v3)
+        }
+
         return migrator
     }
 
@@ -42,6 +46,17 @@ public enum Migrations {
     /// begitu aplikasi ditutup, dan berkas rusak baru ketahuan saat diputar.
     static let v2 = """
         ALTER TABLE downloads ADD COLUMN expected_md5 TEXT;
+        """
+
+    /// Menyimpan bookmark security-scoped untuk tiap folder perpustakaan.
+    ///
+    /// Path saja tidak cukup di aplikasi yang disandbox: path hanya teks,
+    /// sementara izin membacanya diberikan sistem lewat panel pemilih berkas dan
+    /// hilang begitu aplikasi berhenti. Ini menyangkut macOS yang disandbox
+    /// maupun iOS. NULL berarti folder yang tidak butuh bookmark — misalnya
+    /// folder milik aplikasi sendiri.
+    static let v3 = """
+        ALTER TABLE library_folders ADD COLUMN bookmark BLOB;
         """
 
     /// Snapshot beku dari `schema.sql` per 2026-08-05. Jangan diedit.

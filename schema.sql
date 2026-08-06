@@ -179,7 +179,16 @@ CREATE TABLE library_folders (
     path            TEXT    NOT NULL UNIQUE,
     is_watched      INTEGER NOT NULL DEFAULT 1,
     last_scan_at    INTEGER,
-    added_at        INTEGER NOT NULL DEFAULT (unixepoch())
+    added_at        INTEGER NOT NULL DEFAULT (unixepoch()),
+
+    -- Bookmark security-scoped: menyimpan izin membacanya, bukan sekadar
+    -- lokasinya. Path saja tidak cukup di aplikasi yang disandbox — izin dari
+    -- panel pemilih berkas hilang begitu aplikasi berhenti. NULL berarti folder
+    -- yang tidak butuh bookmark, misalnya folder milik aplikasi sendiri.
+    --
+    -- Ditaruh paling akhir dengan sengaja: kolom ini datang dari migrasi v3, dan
+    -- ALTER TABLE ADD COLUMN selalu menambahkannya di ujung.
+    bookmark        BLOB
 ) STRICT;
 
 

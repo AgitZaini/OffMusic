@@ -130,7 +130,10 @@ final class LibraryViewModel {
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         do {
-            try await environment.folders.add(path: url.path)
+            // `add(url:)`, bukan `add(path:)`: bookmark-nya dibuat selagi akses
+            // dari panel pemilih berkas masih terbuka. Kalau ditunda, izinnya
+            // sudah hilang dan yang tersimpan cuma teks path.
+            try await environment.folders.add(url: url)
             folders = try await environment.folders.all()
             await scan()
         } catch {

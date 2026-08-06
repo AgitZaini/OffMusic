@@ -17,6 +17,10 @@ public struct FolderStore: Sendable {
         public let isWatched: Bool
         public let lastScanAt: Date?
 
+        /// Bookmark security-scoped, kalau folder ini butuh izin tersimpan.
+        /// NULL untuk folder milik aplikasi sendiri, yang selalu bisa diakses.
+        public let bookmark: Data?
+
         public init(row: Row) {
             id = row["id"]
             path = row["path"]
@@ -24,24 +28,73 @@ public struct FolderStore: Sendable {
             lastScanAt = (row["last_scan_at"] as Int64?).map {
                 Date(timeIntervalSince1970: TimeInterval($0))
             }
+            bookmark = row["bookmark"]
+        }
+
+        /// URL yang siap dipakai, lewat bookmark kalau ada.
+        ///
+        /// Bookmark didahulukan daripada `path` karena ia yang membawa izinnya.
+        /// Kalau bookmark-nya gagal diresolusi — folder dihapus, drive dicabut —
+        /// jatuh kembali ke path apa adanya, yang tetap berguna di aplikasi
+        /// non-sandbox.
+        public func resolvedURL() -> (url: URL, isStale: Bool) {
+            guard let bookmark,
+                  let resolved = try? SecurityScopedFolder.resolve(bookmark) else {
+                return (URL(fileURLWithPath: path, isDirectory: true), false)
+            }
+            return (resolved.url, resolved.isStale)
         }
     }
 
     /// Menambahkan folder. Path dinormalkan tanpa garis miring di akhir supaya
     /// `/Music` dan `/Music/` tidak jadi dua baris berbeda.
+    ///
+    /// `bookmark` wajib diisi untuk folder yang dipilih pengguna lewat panel
+    /// berkas. Tanpa itu, aplikasi yang disandbox kehilangan aksesnya begitu
+    /// dijalankan ulang — path saja tidak membawa izin apa pun.
     @discardableResult
-    public func add(path: String, isWatched: Bool = true) async throws -> Int64 {
+    public func add(
+        path: String,
+        bookmark: Data? = nil,
+        isWatched: Bool = true
+    ) async throws -> Int64 {
         let normalized = Self.normalize(path)
         return try await writer.write { db in
             if let id = try Int64.fetchOne(
                 db, sql: "SELECT id FROM library_folders WHERE path = ?", arguments: [normalized]
             ) {
+                // Bookmark yang lebih baru menggantikan yang lama; yang nil
+                // tidak menghapus yang sudah tersimpan.
+                if bookmark != nil {
+                    try db.execute(
+                        sql: "UPDATE library_folders SET bookmark = ? WHERE id = ?",
+                        arguments: [bookmark, id]
+                    )
+                }
                 return id
             }
             try db.execute(sql: """
-                INSERT INTO library_folders (path, is_watched) VALUES (?, ?)
-                """, arguments: [normalized, isWatched ? 1 : 0])
+                INSERT INTO library_folders (path, bookmark, is_watched) VALUES (?, ?, ?)
+                """, arguments: [normalized, bookmark, isWatched ? 1 : 0])
             return db.lastInsertedRowID
+        }
+    }
+
+    /// Menambahkan folder yang dipilih pengguna, sekaligus membuat bookmark-nya.
+    @discardableResult
+    public func add(url: URL, isWatched: Bool = true) async throws -> Int64 {
+        // Bookmark dibuat selagi akses masih terbuka dari panel pemilih berkas.
+        let bookmark = try? SecurityScopedFolder.makeBookmark(for: url)
+        return try await add(path: url.path, bookmark: bookmark, isWatched: isWatched)
+    }
+
+    /// Menyimpan bookmark baru, dipakai saat yang lama sudah usang.
+    public func updateBookmark(id: Int64, bookmark: Data) async throws {
+        try await writer.write { db in
+            try db.execute(
+                sql: "UPDATE library_folders SET bookmark = ? WHERE id = ?",
+                arguments: [bookmark, id]
+            )
         }
     }
 

@@ -67,9 +67,9 @@ final class AppEnvironment {
         )
         self.downloads = DownloadStore(database: database)
         self.downloadManager = DownloadManager(store: DownloadStore(database: database))
-        self.downloadFolder = (try? FileManager.default.url(
-            for: .musicDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-        ))?.appendingPathComponent("OffMusic", isDirectory: true)
+        // Lokasinya berbeda per platform — `~/Music` di macOS, folder Documents
+        // milik aplikasi di iOS, karena iOS tidak punya padanan ~/Music.
+        self.downloadFolder = (try? LibraryDatabase.defaultDownloadFolder())
             ?? FileManager.default.temporaryDirectory.appendingPathComponent("OffMusic")
     }
 

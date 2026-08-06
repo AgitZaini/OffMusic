@@ -159,6 +159,8 @@ Skema lengkap ada di `schema.sql`. Yang paling sering salah:
 
 **`tracks_fts.rowid` selalu sama dengan `tracks.id`.** Tidak ada tabel jembatan — cukup `JOIN v_tracks v ON v.id = f.rowid`. Tabelnya contentless, jadi isinya **wajib diperbarui manual** setiap kali track disisipkan atau judul/artis/albumnya berubah: `DELETE` dulu berdasarkan rowid, lalu `INSERT`. Yang otomatis hanya penghapusan, lewat trigger `BEFORE DELETE`. Jangan menghapus `contentless_delete = 1` dari definisi tabel — tanpa itu SQLite menolak `DELETE` dan setiap penghapusan track akan gagal.
 
+**Folder perpustakaan diakses lewat bookmark, bukan lewat path.** `library_folders.bookmark` menyimpan bookmark security-scoped; path hanya teks, dan tidak membawa izin apa pun. Di aplikasi yang disandbox — syarat Mac App Store, dan wajib di iOS — akses dari panel pemilih berkas hilang begitu aplikasi berhenti, jadi tanpa bookmark folder musik pengguna jadi tidak terbaca setelah dijalankan ulang. Pakai `FolderStore.add(url:)` yang membuat bookmark selagi aksesnya masih terbuka, jangan `add(path:)`. Setiap pembacaan berkas di dalamnya dibungkus `SecurityScopedFolder.withAccess`.
+
 **Semua perubahan skema lewat migrasi GRDB.** Jangan mengedit `schema.sql` untuk database yang sudah terisi. Tambahkan migrasi baru di `LibraryKit/Database/Migrations.swift` dan perbarui `schema.sql` agar tetap cocok untuk instalasi baru.
 
 ---

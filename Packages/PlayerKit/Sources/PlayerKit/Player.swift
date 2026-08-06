@@ -32,6 +32,7 @@ public actor Player {
     }
 
     private let engine: AudioEngine
+    private let audioSession: AudioSessionCoordinator?
     private var queue: PlaybackQueue
     public private(set) var state: State = .idle
 
@@ -40,13 +41,25 @@ public actor Player {
     /// menggeser penunjuk antrian.
     private var hasPrescheduledNext = false
 
+    /// Dijeda oleh gangguan sesi audio (panggilan, headphone lepas), bukan
+    /// oleh pengguna — dipakai memutuskan apakah lanjut otomatis setelah gangguan.
+    private var pausedByInterruption = false
+
     private var eventContinuation: AsyncStream<Event>.Continuation?
     public nonisolated let events: AsyncStream<Event>
 
     private var engineTask: Task<Void, Never>?
+    private var sessionTask: Task<Void, Never>?
 
-    public init(engine: AudioEngine = AudioEngine(), queue: PlaybackQueue = PlaybackQueue()) {
-        self.engine = engine
+    public init(engine: AudioEngine? = nil, queue: PlaybackQueue = PlaybackQueue()) {
+        #if os(iOS)
+        let session = AudioSessionCoordinator()
+        self.audioSession = session
+        self.engine = engine ?? AudioEngine(session: session)
+        #else
+        self.audioSession = nil
+        self.engine = engine ?? AudioEngine()
+        #endif
         self.queue = queue
 
         var continuation: AsyncStream<Event>.Continuation!
@@ -56,6 +69,8 @@ public actor Player {
 
     deinit {
         engineTask?.cancel()
+        sessionTask?.cancel()
+        audioSession?.stopObserving()
         eventContinuation?.finish()
     }
 
@@ -65,6 +80,25 @@ public actor Player {
     /// inisialisasinya selesai.
     public func start() {
         guard engineTask == nil else { return }
+
+        #if os(iOS)
+        audioSession?.startObserving()
+        if let audioSession {
+            sessionTask = Task { [weak self] in
+                guard let self else { return }
+                for await event in audioSession.events {
+                    guard !Task.isCancelled else { return }
+                    switch event {
+                    case .interruptionBegan, .routeChangedDeviceUnavailable:
+                        await self.handleInterruptionBegan()
+                    case .interruptionEnded(let shouldResume):
+                        await self.handleInterruptionEnded(shouldResume: shouldResume)
+                    }
+                }
+            }
+        }
+        #endif
+
         engineTask = Task { [weak self] in
             guard let self else { return }
             // `events` adalah `let` bertipe Sendable, jadi tidak butuh await.
@@ -110,9 +144,11 @@ public actor Player {
     public func playPause() async {
         switch state {
         case .playing(let track):
+            pausedByInterruption = false
             await engine.pause()
             setState(.paused(track))
         case .paused(let track):
+            pausedByInterruption = false
             await engine.resume()
             setState(.playing(track))
         case .idle:
@@ -122,6 +158,13 @@ public actor Player {
 
     public func pause() async {
         guard case .playing(let track) = state else { return }
+        // Wajib direset di sini juga, sama seperti di playPause(): kalau tidak,
+        // jeda manual lewat method ini meninggalkan flag basi dari gangguan
+        // sebelumnya. Notifikasi "gangguan berakhir" yang tertunda bisa datang
+        // setelahnya dengan shouldResume=true dan state sudah kembali .paused
+        // (misalnya karena track baru), sehingga track yang sengaja dijeda
+        // pengguna diputar ulang otomatis tanpa diminta.
+        pausedByInterruption = false
         await engine.pause()
         setState(.paused(track))
     }
@@ -216,6 +259,26 @@ public actor Player {
         hasPrescheduledNext = (try? await engine.scheduleNext(url: url)) ?? false
     }
 
+    /// Bukan `private`: dipanggil dari jalur kejadian `AudioSessionCoordinator`
+    /// pada `#if os(iOS)`, dan dipanggil langsung oleh uji di platform mana pun
+    /// — logikanya sendiri tidak menyentuh API khusus iOS sama sekali.
+    func handleInterruptionBegan() async {
+        guard case .playing(let track) = state else { return }
+        pausedByInterruption = true
+        hasPrescheduledNext = false
+        await engine.pause()
+        setState(.paused(track))
+    }
+
+    func handleInterruptionEnded(shouldResume: Bool) async {
+        defer { pausedByInterruption = false }
+        guard shouldResume, pausedByInterruption else { return }
+        guard case .paused(let track) = state else { return }
+        await engine.resume()
+        setState(.playing(track))
+        await prescheduleNextIfPossible()
+    }
+
     private func handleFileFinished() async {
         if hasPrescheduledNext {
             // Berkas berikutnya sudah berbunyi — geser penunjuk antrian saja,
@@ -242,6 +305,10 @@ public actor Player {
     /// track terlewat, jadi ujinya perlu bisa menanyakan apakah penjadwalan di
     /// depan benar-benar terpasang.
     var hasPrescheduledNextForTesting: Bool { hasPrescheduledNext }
+
+    /// Sama alasannya dengan `hasPrescheduledNextForTesting`: state internal
+    /// yang tidak punya gejala luar sampai skenario tertentu terpicu.
+    var pausedByInterruptionForTesting: Bool { pausedByInterruption }
 
     private func setState(_ newState: State) {
         state = newState

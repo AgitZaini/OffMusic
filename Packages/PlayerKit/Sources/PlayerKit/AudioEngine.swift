@@ -31,6 +31,7 @@ public actor AudioEngine {
     private let player = AVAudioPlayerNode()
 
     private let mode: RenderingMode
+    private let session: AudioSessionCoordinator?
     private var isConfigured = false
 
     /// Format yang sedang dipakai menyambungkan player ke mixer.
@@ -50,8 +51,12 @@ public actor AudioEngine {
     private var eventContinuation: AsyncStream<Event>.Continuation?
     public nonisolated let events: AsyncStream<Event>
 
-    public init(mode: RenderingMode = .realtime) {
+    public init(
+        mode: RenderingMode = .realtime,
+        session: AudioSessionCoordinator? = nil
+    ) {
         self.mode = mode
+        self.session = session
         var continuation: AsyncStream<Event>.Continuation!
         self.events = AsyncStream { continuation = $0 }
         self.eventContinuation = continuation
@@ -81,6 +86,14 @@ public actor AudioEngine {
         }
 
         guard !engine.isRunning else { return }
+
+        if mode == .realtime {
+            do {
+                try session?.activateForPlayback()
+            } catch {
+                throw PlayerError.engineFailed(reason: error.localizedDescription)
+            }
+        }
 
         if mode == .offline {
             let renderFormat = engine.mainMixerNode.outputFormat(forBus: 0)

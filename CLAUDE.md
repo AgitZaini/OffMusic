@@ -84,7 +84,7 @@ cd Packages/LibraryKit
 xcodebuild test -scheme LibraryKit -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
-Batas ini disengaja: lapisan `Packages/` tidak boleh mengimpor AppKit maupun UIKit sama sekali, dan yang khusus platform dipagari `#if os(macOS)` — sejauh ini hanya `FolderWatcher`, karena FSEvents tidak ada di iOS. Kalau nanti ada versi iOS, yang perlu ditulis ulang cuma lapisan aplikasinya.
+Batas ini disengaja: lapisan `Packages/` tidak boleh mengimpor AppKit maupun UIKit sama sekali, dan yang khusus platform dipagari `#if os(macOS)` atau `#if os(iOS)` — sejauh ini `FolderWatcher` (FSEvents macOS-only) dan `AudioSessionCoordinator` di PlayerKit (`AVAudioSession` wajib di iOS supaya audio jalan saat layar terkunci). Kalau nanti ada versi iOS, yang perlu ditulis ulang cuma lapisan aplikasinya.
 
 **Aturan ketergantungan** — searah, tidak boleh ada siklus:
 

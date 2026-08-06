@@ -154,6 +154,94 @@ struct PlayerTests {
         #expect(await engine.currentTimeSeconds < 0.1, "harusnya kembali ke awal lagu")
     }
 
+    // MARK: - Gangguan sesi audio
+    //
+    // Handler-handlernya sendiri tidak menyentuh AVAudioSession — hanya
+    // AudioSessionCoordinator yang melakukannya, dan itu dipagari #if
+    // os(iOS). Jadi state machine-nya bisa diuji langsung di macOS lewat
+    // handleInterruptionBegan/Ended, tanpa perlu simulator.
+
+    @Test("gangguan menjeda track yang sedang berputar")
+    func interruptionPausesPlayback() async throws {
+        let player = makePlayer()
+        await player.setQueue([try realTrack(1)])
+        try await player.play()
+
+        await player.handleInterruptionBegan()
+
+        if case .paused = await player.state {} else {
+            Issue.record("harusnya terjeda oleh gangguan")
+        }
+        #expect(await player.pausedByInterruptionForTesting)
+    }
+
+    @Test("gangguan berakhir dengan shouldResume melanjutkan pemutaran")
+    func interruptionEndedResumesWhenAllowed() async throws {
+        let player = makePlayer()
+        await player.setQueue([try realTrack(1)])
+        try await player.play()
+        await player.handleInterruptionBegan()
+
+        await player.handleInterruptionEnded(shouldResume: true)
+
+        if case .playing = await player.state {} else {
+            Issue.record("harusnya lanjut memutar")
+        }
+        #expect(await player.pausedByInterruptionForTesting == false)
+    }
+
+    @Test("gangguan berakhir tanpa shouldResume tetap terjeda")
+    func interruptionEndedRespectsNoResume() async throws {
+        let player = makePlayer()
+        await player.setQueue([try realTrack(1)])
+        try await player.play()
+        await player.handleInterruptionBegan()
+
+        await player.handleInterruptionEnded(shouldResume: false)
+
+        if case .paused = await player.state {} else {
+            Issue.record("harusnya tetap terjeda — sistem tidak mengizinkan lanjut otomatis")
+        }
+    }
+
+    /// Regresi. Skenario: gangguan menjeda track A secara otomatis, lalu
+    /// sebelum notifikasi "gangguan berakhir" tiba, pengguna memutar track B
+    /// dan menjeda B secara manual lewat `pause()` (bukan `playPause()`).
+    /// Kalau `pause()` tidak ikut membersihkan `pausedByInterruption`, flag
+    /// basi dari gangguan track A membuat notifikasi yang tertunda itu
+    /// melanjutkan track B secara otomatis — padahal pengguna sendiri yang
+    /// menjedanya.
+    @Test("jeda manual setelah gangguan lama tidak ikut dilanjutkan otomatis")
+    func manualPauseAfterStaleInterruptionIsNotAutoResumed() async throws {
+        let player = makePlayer()
+        await player.setQueue([try realTrack(1), try realTrack(2, fixture: "kedua44")])
+
+        try await player.play(startingAt: 0)
+        await player.handleInterruptionBegan()
+        #expect(await player.pausedByInterruptionForTesting)
+
+        // Pengguna memutar track lain, lalu menjedanya secara manual.
+        try await player.play(startingAt: 1)
+        await player.pause()
+        #expect(await player.state.track?.id == 2)
+
+        // Flag basi tidak boleh tersisa setelah jeda manual.
+        #expect(
+            await player.pausedByInterruptionForTesting == false,
+            "pause() tidak membersihkan flag gangguan lama"
+        )
+
+        // Notifikasi gangguan yang tertunda akhirnya tiba.
+        await player.handleInterruptionEnded(shouldResume: true)
+
+        // Track B harus tetap terjeda — pengguna yang menjedanya, bukan sistem.
+        if case .paused(let track) = await player.state {
+            #expect(track.id == 2)
+        } else {
+            Issue.record("track yang dijeda manual tidak boleh lanjut otomatis")
+        }
+    }
+
     // MARK: - Track yang tidak bisa diputar
 
     /// Aturan paling penting di seluruh proyek: `file_path` boleh NULL, dan

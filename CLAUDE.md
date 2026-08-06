@@ -59,6 +59,10 @@ OffMusic/
 │   └── ViewModels/               # @Observable, satu per layar
 ├── Scripts/
 │   └── bundle-app.sh             # merakit .app dari binari SwiftPM
+├── iOSApp/                       # target aplikasi iOS — percobaan, lihat catatan di bawah
+│   ├── Package.swift             # paket terpisah, platforms: [.iOS(.v17)]
+│   ├── Sources/OffMusicMobile/   # App/ViewModels/Views iOS sendiri
+│   └── Scripts/run-simulator.sh  # build + bundle + install + launch simulator
 ├── Packages/
 │   ├── ArchiveKit/               # klien Internet Archive
 │   │   └── Sources/ArchiveKit/
@@ -84,7 +88,11 @@ cd Packages/LibraryKit
 xcodebuild test -scheme LibraryKit -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
-Batas ini disengaja: lapisan `Packages/` tidak boleh mengimpor AppKit maupun UIKit sama sekali, dan yang khusus platform dipagari `#if os(macOS)` atau `#if os(iOS)` — sejauh ini `FolderWatcher` (FSEvents macOS-only) dan `AudioSessionCoordinator` di PlayerKit (`AVAudioSession` wajib di iOS supaya audio jalan saat layar terkunci). Kalau nanti ada versi iOS, yang perlu ditulis ulang cuma lapisan aplikasinya.
+Batas ini disengaja: lapisan `Packages/` tidak boleh mengimpor AppKit maupun UIKit sama sekali, dan yang khusus platform dipagari `#if os(macOS)` atau `#if os(iOS)` — sejauh ini `FolderWatcher` (FSEvents macOS-only) dan `AudioSessionCoordinator` di PlayerKit (`AVAudioSession` wajib di iOS supaya audio jalan saat layar terkunci). Batas ini yang membuat `iOSApp/` bisa ada sama sekali: seluruh `Packages/` dipakai apa adanya, tanpa satu baris pun diubah.
+
+**`iOSApp/` berstatus percobaan, bukan target yang dipelihara paralel dengan macOS.** Dibangun untuk membuktikan seluruh `Packages/` benar-benar portabel dan aplikasinya bisa berjalan sungguhan di iOS Simulator — sudah terbukti: pemindaian, pembacaan tag FLAC, ekstraksi sampul, dan pemutaran semuanya jalan dengan data nyata. Tapi `AppEnvironment` dan sebagian besar ViewModel di `iOSApp/Sources/OffMusicMobile/` adalah **salinan** dari `OffMusic/App/` dan `OffMusic/ViewModels/` versi macOS — bukan lewat paket bersama. Ini disengaja (lihat komentar `ponytail:` di `iOSApp/Package.swift`) supaya struktur impor aplikasi macOS yang sudah jalan tidak ikut berubah demi mengurangi duplikasi beberapa ratus baris kode glue. Kalau iOS jadi target yang benar-benar dipelihara, upgrade ke paket `AppCore` bersama dulu sebelum menambah fitur — jangan menduplikasi ViewModel baru ke `iOSApp/` tanpa mempertimbangkan itu.
+
+Aplikasi iOS-nya juga tidak punya `.xcodeproj` — `iOSApp/Package.swift` dibangun langsung lewat `xcodebuild -scheme OffMusicMobile -destination 'platform=iOS Simulator,...'` tanpa proyek Xcode sama sekali (diverifikasi bisa dilakukan sebelum kode ditulis). `iOSApp/Scripts/run-simulator.sh` merakit hasilnya jadi `.app`, menandatanganinya ad-hoc, lalu memasang dan menjalankannya — pola yang sama dengan `Scripts/bundle-app.sh` macOS, dengan tambahan langkah penandatanganan yang iOS wajibkan bahkan untuk simulator.
 
 **Aturan ketergantungan** — searah, tidak boleh ada siklus:
 

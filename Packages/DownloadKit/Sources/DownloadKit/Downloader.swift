@@ -2,6 +2,11 @@ import Foundation
 import CryptoKit
 
 /// Mengunduh satu berkas, dengan dukungan melanjutkan unduhan yang terputus.
+///
+/// Memakai `URLSessionDownloadTask` lewat delegate, bukan `session.bytes(for:)`.
+/// Ini bukan pilihan gaya: `URLSessionConfiguration.background` — wajib supaya
+/// unduhan bertahan saat aplikasi iOS di latar — hanya mendukung download dan
+/// upload task, bukan data task yang dipakai `bytes(for:)` di baliknya.
 public struct Downloader: Sendable {
 
     public struct Outcome: Sendable, Equatable {
@@ -11,9 +16,6 @@ public struct Downloader: Sendable {
         /// `true` kalau unduhan melanjutkan berkas separuh yang sudah ada.
         public let resumed: Bool
     }
-
-    /// Data ditulis ke disk per potongan sebesar ini, bukan per byte.
-    static let bufferSize = 64 * 1024
 
     private let session: URLSession
     private let userAgent: String
@@ -67,10 +69,35 @@ public struct Downloader: Sendable {
             }
         }
 
-        let (bytes, response) = try await start(request)
-        guard let http = response as? HTTPURLResponse else {
-            throw DownloadError.network(reason: "respons bukan HTTP")
+        // Sesi khusus untuk permintaan ini, dengan delegate yang menangani satu
+        // task saja.
+        //
+        // ponytail: satu sesi ringan per unduhan, bukan satu sesi terbagi
+        // berumur panjang dengan tabel task->continuation dan lock bersama —
+        // dengan begitu tidak ada state bersama sama sekali di antara unduhan
+        // yang berjalan bersamaan (paling banyak dua, lihat
+        // DownloadManager.defaultConcurrency), jadi tidak ada yang perlu
+        // dikunci. Upgrade ke satu sesi latar bertahan-lama dengan identifier
+        // tetap kalau nanti benar-benar menyambungkan
+        // application(_:handleEventsForBackgroundURLSession:) supaya unduhan
+        // bertahan setelah aplikasi ditutup paksa oleh sistem — itu pekerjaan
+        // shell aplikasi, bukan paket ini.
+        let delegate = DownloadTaskDelegate(existingBytes: existingBytes, onProgress: onProgress)
+        let taskSession = URLSession(
+            configuration: session.configuration, delegate: delegate, delegateQueue: nil
+        )
+        defer { taskSession.finishTasksAndInvalidate() }
+
+        let (tempFile, http) = try await withCheckedThrowingContinuation {
+            (continuation: CheckedContinuation<(URL, HTTPURLResponse), Error>) in
+            delegate.continuation = continuation
+            taskSession.downloadTask(with: request).resume()
         }
+        // Berkas yang dipindahkan delegate ke lokasi kita sendiri harus
+        // dibersihkan di setiap jalur keluar, kecuali yang benar-benar dipakai
+        // jadi hasil akhir.
+        var tempFileConsumed = false
+        defer { if !tempFileConsumed { try? fileManager.removeItem(at: tempFile) } }
 
         switch http.statusCode {
         case 429:
@@ -94,54 +121,28 @@ public struct Downloader: Sendable {
         let supportsRange = http.value(forHTTPHeaderField: "Accept-Ranges")?.contains("bytes") == true
             || http.statusCode == 206
 
-        let expectedTotal = Self.totalBytes(from: http, alreadyHave: isResuming ? existingBytes : 0)
-
-        if !isResuming {
-            try? fileManager.removeItem(at: temporary)
-            fileManager.createFile(atPath: temporary.path, contents: nil)
-        }
-
-        let handle = try FileHandle(forWritingTo: temporary)
-        defer { try? handle.close() }
         if isResuming {
+            // Disambung ke `.partial` yang sudah ada, per potongan — bukan
+            // dimuat sekaligus ke memori, sama seperti md5(ofFileAt:) di bawah.
+            let handle = try FileHandle(forWritingTo: temporary)
+            defer { try? handle.close() }
             try handle.seekToEnd()
-        }
-
-        var written: Int64 = isResuming ? existingBytes : 0
-        var buffer = Data()
-        buffer.reserveCapacity(Self.bufferSize)
-
-        do {
-            for try await byte in bytes {
-                buffer.append(byte)
-                if buffer.count >= Self.bufferSize {
-                    try handle.write(contentsOf: buffer)
-                    written += Int64(buffer.count)
-                    buffer.removeAll(keepingCapacity: true)
-                    onProgress?(written, expectedTotal)
-                }
+            let source = try FileHandle(forReadingFrom: tempFile)
+            defer { try? source.close() }
+            while let chunk = try source.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+                try handle.write(contentsOf: chunk)
             }
-        } catch {
-            // Sisa buffer tetap ditulis sebelum melempar.
-            //
-            // Kalau tidak, setiap sambungan yang putus membuang sampai satu
-            // buffer penuh data yang sudah berhasil diunduh — dan unduhan yang
-            // putus sebelum buffer pertama terisi kehilangan **semuanya**,
-            // sehingga tidak ada titik untuk melanjutkan sama sekali.
-            if !buffer.isEmpty {
-                try? handle.write(contentsOf: buffer)
-                written += Int64(buffer.count)
+        } else {
+            if fileManager.fileExists(atPath: temporary.path) {
+                try fileManager.removeItem(at: temporary)
             }
-            try? handle.close()
-            onProgress?(written, expectedTotal)
-            throw DownloadError.network(reason: error.localizedDescription)
+            try fileManager.moveItem(at: tempFile, to: temporary)
+            tempFileConsumed = true
         }
 
-        if !buffer.isEmpty {
-            try handle.write(contentsOf: buffer)
-            written += Int64(buffer.count)
-        }
-        try handle.close()
+        let written = (try? fileManager.attributesOfItem(atPath: temporary.path))
+            .flatMap { ($0[.size] as? NSNumber)?.int64Value } ?? 0
+        let expectedTotal = Self.totalBytes(from: http, alreadyHave: isResuming ? existingBytes : 0)
         onProgress?(written, expectedTotal)
 
         if let expectedMD5 = job.expectedMD5, !expectedMD5.isEmpty {
@@ -167,14 +168,6 @@ public struct Downloader: Sendable {
             supportsRange: supportsRange,
             resumed: isResuming
         )
-    }
-
-    private func start(_ request: URLRequest) async throws -> (URLSession.AsyncBytes, URLResponse) {
-        do {
-            return try await session.bytes(for: request)
-        } catch {
-            throw DownloadError.network(reason: error.localizedDescription)
-        }
     }
 
     /// Ukuran total berkas.
@@ -209,5 +202,82 @@ public struct Downloader: Sendable {
             hasher.update(data: chunk)
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// Menjembatani `URLSessionDownloadDelegate` ke async/await.
+///
+/// Harus berupa `NSObject`: itu satu-satunya cara menerima callback delegate
+/// `URLSession`. Menangani tepat satu task — lihat catatan "ponytail" di
+/// `Downloader.download(job:)` soal kenapa tidak dibagi antar-unduhan.
+private final class DownloadTaskDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+
+    private let lock = NSLock()
+    private let existingBytes: Int64
+    private let onProgress: (@Sendable (Int64, Int64?) -> Void)?
+    private var _continuation: CheckedContinuation<(URL, HTTPURLResponse), Error>?
+
+    var continuation: CheckedContinuation<(URL, HTTPURLResponse), Error>? {
+        get { lock.lock(); defer { lock.unlock() }; return _continuation }
+        set { lock.lock(); defer { lock.unlock() }; _continuation = newValue }
+    }
+
+    init(existingBytes: Int64, onProgress: (@Sendable (Int64, Int64?) -> Void)?) {
+        self.existingBytes = existingBytes
+        self.onProgress = onProgress
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64,
+        totalBytesExpectedToWrite: Int64
+    ) {
+        guard let http = downloadTask.response as? HTTPURLResponse else { return }
+        let alreadyHave = http.statusCode == 206 ? existingBytes : 0
+        let total = Downloader.totalBytes(from: http, alreadyHave: alreadyHave)
+        onProgress?(alreadyHave + totalBytesWritten, total)
+    }
+
+    /// **Wajib memindahkan berkas sebelum method ini kembali** — sistem
+    /// menghapus lokasi sementaranya segera setelahnya. Dipindah ke lokasi
+    /// milik sendiri di folder temp; pemanggil di `download(job:)` yang
+    /// memutuskan apakah itu menjadi berkas final atau disambung ke `.partial`
+    /// yang sudah ada.
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didFinishDownloadingTo location: URL
+    ) {
+        guard let http = downloadTask.response as? HTTPURLResponse else {
+            resume(.failure(DownloadError.network(reason: "respons bukan HTTP")))
+            return
+        }
+
+        let ownCopy = FileManager.default.temporaryDirectory
+            .appendingPathComponent("offmusic-unduhan-\(UUID().uuidString)")
+        do {
+            try FileManager.default.moveItem(at: location, to: ownCopy)
+        } catch {
+            resume(.failure(error))
+            return
+        }
+        resume(.success((ownCopy, http)))
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        // Sukses ditangani lewat didFinishDownloadingTo; method ini tetap
+        // dipanggil setelahnya dengan error == nil, jadi diamkan di sana.
+        guard let error else { return }
+        resume(.failure(DownloadError.network(reason: error.localizedDescription)))
+    }
+
+    private func resume(_ result: Result<(URL, HTTPURLResponse), Error>) {
+        lock.lock()
+        let pending = _continuation
+        _continuation = nil
+        lock.unlock()
+        pending?.resume(with: result)
     }
 }

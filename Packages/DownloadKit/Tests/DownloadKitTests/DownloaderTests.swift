@@ -26,6 +26,16 @@ extension UnduhanSuite {
 
         private static let payload = Data((0..<40_000).map { UInt8($0 % 251) })
 
+        /// Menaruh `count` byte pertama dari `payload` ke `.partial`, seolah
+        /// percobaan sebelumnya sudah sampai situ sebelum aplikasi ditutup.
+        private func seedPartialFile(_ job: DownloadJob, bytes count: Int) throws {
+            let url = URL(fileURLWithPath: job.temporaryPath)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try Data(Self.payload.prefix(count)).write(to: url)
+        }
+
         // MARK: - Unduhan biasa
 
         @Test("berkas terunduh utuh dan berpindah ke nama final")
@@ -92,59 +102,75 @@ extension UnduhanSuite {
 
         // MARK: - Melanjutkan unduhan
 
-        /// Inti fitur resume: unduhan yang terputus tidak boleh diulang dari nol.
-        @Test("unduhan terputus dilanjutkan dari byte terakhir")
-        func resumesFromLastByte() async throws {
-            // Percobaan pertama putus di tengah jalan.
-            StubServer.configure(.init(body: Self.payload, truncateAfter: 15_000))
+        /// Skenario nyatanya: aplikasi ditutup paksa di tengah unduhan.
+        /// `.partial` tersisa di disk dari percobaan sebelumnya, dan percobaan
+        /// baru harus menyambung dari situ, bukan mengulang dari awal.
+        @Test("unduhan menyambung dari berkas .partial yang sudah ada")
+        func resumesFromExistingPartialFile() async throws {
             let (store, job, _) = try await makeFixture(body: Self.payload)
+            try seedPartialFile(job, bytes: 15_000)
+            try await store.updateProgress(id: job.id, bytesDone: 15_000, etag: "\"v1\"")
 
-            let downloader = Downloader(session: StubServer.makeSession())
-            await #expect(throws: (any Error).self) {
-                try await downloader.download(job: job)
-            }
-
-            let partialSize = (try? FileManager.default.attributesOfItem(atPath: job.temporaryPath))
-                .flatMap { ($0[.size] as? NSNumber)?.int64Value } ?? 0
-            #expect(partialSize > 0, "tidak ada berkas separuh untuk dilanjutkan")
-            #expect(partialSize < Int64(Self.payload.count))
-
-            // Simpan ETag seperti yang dilakukan manajer, lalu coba lagi.
-            try await store.updateProgress(id: job.id, bytesDone: partialSize, etag: "\"v1\"")
             StubServer.configure(.init(body: Self.payload))
             let resumedJob = try #require(try await store.job(id: job.id))
 
-            let outcome = try await downloader.download(job: resumedJob)
+            let outcome = try await Downloader(session: StubServer.makeSession())
+                .download(job: resumedJob)
 
             #expect(outcome.resumed, "unduhan tidak dilanjutkan, melainkan diulang")
             #expect(outcome.bytesWritten == Int64(Self.payload.count))
             #expect(try Data(contentsOf: URL(fileURLWithPath: job.destinationPath)) == Self.payload)
 
-            // Permintaan kedua wajib membawa Range.
+            // Permintaan wajib membawa Range dari posisi yang sudah ada.
             let ranges = StubServer.requests.compactMap { $0.value(forHTTPHeaderField: "Range") }
-            #expect(ranges.contains { $0.hasPrefix("bytes=\(partialSize)-") })
+            #expect(ranges.contains { $0.hasPrefix("bytes=15000-") })
+        }
+
+        /// ponytail: `URLSessionDownloadTask` tidak memberi akses ke byte yang
+        /// sudah diterima kalau sambungan putus di tengah jalan — beda dari
+        /// `bytes(for:)` lama yang bisa di-flush manual per potongan. Jadi
+        /// percobaan yang gagal tidak menambah apa pun ke `.partial`, tapi juga
+        /// tidak merusaknya: percobaan berikutnya mengulang dari posisi sebelum
+        /// percobaan yang gagal, bukan dari nol. Upgrade ke penanganan
+        /// `resumeData` bawaan `URLSession` kalau kehilangan sisa satu
+        /// percobaan pada berkas besar di jaringan yang sering putus
+        /// benar-benar jadi masalah nyata.
+        @Test("percobaan yang gagal di tengah jalan tidak merusak .partial yang sudah ada")
+        func failedAttemptDoesNotCorruptExistingPartial() async throws {
+            let (store, job, _) = try await makeFixture(body: Self.payload)
+            try seedPartialFile(job, bytes: 15_000)
+            try await store.updateProgress(id: job.id, bytesDone: 15_000, etag: "\"v1\"")
+
+            // Percobaan lanjutan ini putus lagi di tengah jalan.
+            StubServer.configure(.init(body: Self.payload, truncateAfter: 5_000))
+            let resumedJob = try #require(try await store.job(id: job.id))
+
+            let downloader = Downloader(session: StubServer.makeSession())
+            await #expect(throws: (any Error).self) {
+                try await downloader.download(job: resumedJob)
+            }
+
+            // .partial tetap persis seperti sebelum percobaan yang gagal — tidak
+            // bertambah, tapi juga tidak rusak atau berkurang.
+            let sisa = try Data(contentsOf: URL(fileURLWithPath: job.temporaryPath))
+            #expect(sisa == Self.payload.prefix(15_000))
         }
 
         /// Tanpa validasi ETag, melanjutkan berkas yang sudah diganti di server
         /// menghasilkan berkas gado-gado yang ukurannya tetap terlihat benar.
         @Test("berkas yang berubah di server diunduh ulang dari awal")
         func restartsWhenServerFileChanged() async throws {
-            StubServer.configure(.init(body: Self.payload, truncateAfter: 12_000))
             let (store, job, _) = try await makeFixture(body: Self.payload)
-
-            let downloader = Downloader(session: StubServer.makeSession())
-            _ = try? await downloader.download(job: job)
-
-            let partialSize = (try? FileManager.default.attributesOfItem(atPath: job.temporaryPath))
-                .flatMap { ($0[.size] as? NSNumber)?.int64Value } ?? 0
-            try await store.updateProgress(id: job.id, bytesDone: partialSize, etag: "\"v1\"")
+            try seedPartialFile(job, bytes: 12_000)
+            try await store.updateProgress(id: job.id, bytesDone: 12_000, etag: "\"v1\"")
 
             // Versi baru di server, dengan ETag berbeda.
             let newPayload = Data((0..<30_000).map { UInt8(($0 &* 7) % 251) })
             StubServer.configure(.init(body: newPayload, etag: "\"v2\""))
 
             let resumedJob = try #require(try await store.job(id: job.id))
-            let outcome = try await downloader.download(job: resumedJob)
+            let outcome = try await Downloader(session: StubServer.makeSession())
+                .download(job: resumedJob)
 
             #expect(!outcome.resumed, "melanjutkan berkas yang sudah berubah")
             #expect(try Data(contentsOf: URL(fileURLWithPath: job.destinationPath)) == newPayload)

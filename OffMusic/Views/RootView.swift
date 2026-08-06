@@ -11,7 +11,7 @@ struct RootView: View {
     @State private var showsNowPlaying = false
 
     enum Section: String, CaseIterable, Identifiable {
-        case albums, songs, queue, discover, downloads
+        case albums, songs, playlists, queue, discover, downloads
 
         var id: String { rawValue }
 
@@ -19,6 +19,7 @@ struct RootView: View {
             switch self {
             case .albums: "Album"
             case .songs: "Semua Lagu"
+            case .playlists: "Playlist"
             case .queue: "Antrian"
             case .discover: "Temukan"
             case .downloads: "Unduhan"
@@ -29,6 +30,7 @@ struct RootView: View {
             switch self {
             case .albums: "square.grid.2x2.fill"
             case .songs: "music.note.list"
+            case .playlists: "music.note.list"
             case .queue: "list.bullet.indent"
             case .discover: "globe"
             case .downloads: "arrow.down.circle"
@@ -41,7 +43,7 @@ struct RootView: View {
         /// mana pun — tidak ada tab "Online" yang menampung mereka terpisah.
         var isLibrarySection: Bool {
             switch self {
-            case .albums, .songs, .queue: true
+            case .albums, .songs, .playlists, .queue: true
             case .discover, .downloads: false
             }
         }
@@ -212,6 +214,7 @@ struct RootView: View {
             switch section {
             case .albums:    LibraryView()
             case .songs:     AllSongsView()
+            case .playlists: PlaylistView()
             case .queue:     QueueView()
             case .discover:  DiscoverView()
             case .downloads: DownloadsView()

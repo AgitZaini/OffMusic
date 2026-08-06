@@ -219,9 +219,10 @@ Rincian per fase, termasuk estimasi dan risiko, ada di `RENCANA.md`.
 - [x] UI perpustakaan (grid album, daftar track, mini player)
 - [x] Manajer unduhan (antrian, resume, retry backoff)
 - [x] Layar penemuan Internet Archive + panel antrian unduhan
-- [ ] Pencarian via FTS5
-- [ ] Playlist
-- [ ] Poles: ReplayGain, pemantau folder, pintasan papan ketik
+- [x] Pencarian via FTS5
+- [x] Playlist
+- [x] Pemantau folder (FSEvents) + pintasan papan ketik
+- [ ] ReplayGain — analisis kenyaringan, belum dikerjakan
 
 ---
 

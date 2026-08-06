@@ -27,6 +27,10 @@ final class LibraryViewModel {
 
     private var searchTask: Task<Void, Never>?
 
+    /// Pemantau folder. Perubahan di disk memicu pemindaian ulang tanpa
+    /// pengguna perlu menekan apa pun.
+    private let watcher = FolderWatcher()
+
     var isSearching: Bool {
         !searchText.trimmingCharacters(in: .whitespaces).isEmpty
     }
@@ -45,8 +49,25 @@ final class LibraryViewModel {
         do {
             albums = try await environment.library.albums()
             folders = try await environment.folders.all()
+            startWatching()
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Memantau folder perpustakaan, dan memindai ulang saat isinya berubah.
+    ///
+    /// Pemindaiannya inkremental, jadi menanggapi satu berkas baru tidak berarti
+    /// membaca ulang seluruh perpustakaan.
+    private func startWatching() {
+        let paths = folders.filter(\.isWatched).map(\.path)
+        guard !paths.isEmpty else { return }
+
+        watcher.start(paths: paths) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, !self.isScanning else { return }
+                await self.scan()
+            }
         }
     }
 

@@ -31,6 +31,7 @@ enum Snapshot {
 
         let libraryModel = LibraryViewModel(environment: environment)
         let playerModel = PlayerViewModel(player: environment.player)
+        let playlistModel = PlaylistViewModel(environment: environment)
         playerModel.start()
 
         await libraryModel.load()
@@ -47,6 +48,7 @@ enum Snapshot {
             let view = content()
                 .environment(libraryModel)
                 .environment(playerModel)
+                .environment(playlistModel)
                 .frame(width: size.width, height: size.height)
                 .background(Theme.Colors.canvas)
 

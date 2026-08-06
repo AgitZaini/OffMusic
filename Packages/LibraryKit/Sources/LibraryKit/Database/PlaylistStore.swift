@@ -22,6 +22,51 @@ public struct PlaylistStore: Sendable {
 
     // MARK: - Playlist
 
+    public struct Playlist: Sendable, Equatable, Identifiable, FetchableRecord {
+        public let id: Int64
+        public let name: String
+        public let description: String?
+        public let trackCount: Int
+        public let totalDurationMS: Int
+        public let updatedAt: Date?
+
+        public init(row: Row) {
+            id = row["id"]
+            name = row["name"]
+            description = row["description"]
+            trackCount = row["track_count"] ?? 0
+            totalDurationMS = row["total_duration_ms"] ?? 0
+            updatedAt = (row["updated_at"] as Int64?).map {
+                Date(timeIntervalSince1970: TimeInterval($0))
+            }
+        }
+    }
+
+    public func all() async throws -> [Playlist] {
+        try await writer.read { db in
+            // Jumlah lagu dihitung di SQL, bukan dengan memuat isi tiap playlist
+            // ke memori lalu menghitungnya di Swift.
+            try Playlist.fetchAll(db, sql: """
+                SELECT p.id, p.name, p.description, p.updated_at,
+                       COUNT(pt.track_id) AS track_count,
+                       COALESCE(SUM(t.duration_ms), 0) AS total_duration_ms
+                FROM playlists p
+                LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id
+                LEFT JOIN tracks t ON t.id = pt.track_id
+                GROUP BY p.id
+                ORDER BY p.name COLLATE NOCASE
+                """)
+        }
+    }
+
+    public func rename(playlistID: Int64, to name: String) async throws {
+        try await writer.write { db in
+            try db.execute(sql: """
+                UPDATE playlists SET name = ?, updated_at = unixepoch() WHERE id = ?
+                """, arguments: [name, playlistID])
+        }
+    }
+
     @discardableResult
     public func create(name: String, description: String? = nil) async throws -> Int64 {
         try await writer.write { db in

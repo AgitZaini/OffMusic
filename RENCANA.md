@@ -523,6 +523,37 @@ Pencarian lewat `tracks_fts` (query sudah menyusut berkat perbaikan cacat A),
 playlist drag-and-drop, halaman detail track **dengan kredit artis dan tautan
 sumber** (wajib untuk CC-BY), lalu ReplayGain, pemantau folder, pintasan papan ketik.
 
+> **Status: sebagian selesai.**
+>
+> **Pencarian FTS5** sebenarnya sudah jadi sejak Fase 2 dan tersambung ke UI di
+> Fase 5 — kolom pencarian di sidebar memakai `tracks_fts` dan masukan bebas
+> pengguna disanitasi jadi query prefix berkutip.
+>
+> **Playlist** kini punya UI: daftar di kiri, isi di kanan, reorder lewat seret
+> (`List.onMove`), dan menu konteks "Tambahkan ke playlist" di setiap baris lagu.
+> `PlaylistStore` sendiri sudah lengkap dan teruji sejak Fase 2 — masalahnya sama
+> dengan DownloadKit, yaitu belum ada pintunya.
+>
+> **Pemantau folder** memakai FSEvents, bukan polling: memindai ulang 50.000
+> berkas setiap beberapa detik untuk berjaga-jaga akan membakar baterai tanpa
+> alasan. Perubahan digabung dalam jendela dua detik — menyalin satu album
+> menghasilkan puluhan kejadian, dan tiap kejadian memicu pemindaian sendiri
+> berarti puluhan pemindaian yang saling menimpa. Ujinya memakai FSEvents
+> sungguhan, termasuk satu yang membuktikan 12 perubahan beruntun menghasilkan
+> paling banyak 3 laporan.
+>
+> **Pintasan papan ketik** sudah ada sejak Fase 5 lewat menu `Pemutaran` dan
+> `Perpustakaan`.
+>
+> **ReplayGain belum dikerjakan.** Ini bukan poles melainkan pekerjaan
+> tersendiri: menghitung kenyaringan butuh analisis EBU R128 atas seluruh berkas
+> audio, dan skema sudah menyediakan `gain_track`, `gain_album`, dan `peak_track`
+> untuk menampungnya. Perlu fase sendiri.
+>
+> **`MPNowPlayingInfoCenter` / `MPRemoteCommandCenter` juga belum** — dipindahkan
+> ke sini dari Fase 5, dan masih tersisa. Keduanya butuh bundel ber-signature
+> untuk berperilaku benar.
+
 ---
 
 ## 4. Risiko

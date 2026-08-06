@@ -21,6 +21,7 @@ struct OffMusicApp: App {
     @State private var playerModel: PlayerViewModel
     @State private var discoverModel: DiscoverViewModel
     @State private var downloadsModel: DownloadsViewModel
+    @State private var playlistModel: PlaylistViewModel
 
     init() {
         let environment = AppEnvironment()
@@ -29,6 +30,7 @@ struct OffMusicApp: App {
         _playerModel = State(initialValue: PlayerViewModel(player: environment.player))
         _discoverModel = State(initialValue: DiscoverViewModel(environment: environment))
         _downloadsModel = State(initialValue: DownloadsViewModel(environment: environment))
+        _playlistModel = State(initialValue: PlaylistViewModel(environment: environment))
     }
 
     var body: some Scene {
@@ -38,11 +40,13 @@ struct OffMusicApp: App {
                 .environment(playerModel)
                 .environment(discoverModel)
                 .environment(downloadsModel)
+                .environment(playlistModel)
                 .frame(minWidth: 900, minHeight: 620)
                 .task {
                     await environment.start()
                     playerModel.start()
                     downloadsModel.start()
+                    await playlistModel.load()
                 }
         }
         .windowStyle(.hiddenTitleBar)

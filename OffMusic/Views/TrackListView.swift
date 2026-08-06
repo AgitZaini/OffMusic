@@ -50,6 +50,10 @@ struct TrackRow: View {
         .onTapGesture(count: 2, perform: onPlay)
         .onHover { isHovering = $0 }
         .opacity(track.isOffline ? 1 : 0.72)
+        .contextMenu {
+            Button("Putar", action: onPlay)
+            AddToPlaylistMenu(track: track)
+        }
     }
 
     private var rowBackground: Color {

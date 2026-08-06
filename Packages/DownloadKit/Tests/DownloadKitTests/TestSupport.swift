@@ -189,3 +189,7 @@ func makeRemoteTrack(
 func md5Hex(_ data: Data) -> String {
     Downloader.md5OfData(data)
 }
+
+extension Tag {
+    @Tag static var jaringan: Self
+}

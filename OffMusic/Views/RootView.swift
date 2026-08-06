@@ -11,7 +11,7 @@ struct RootView: View {
     @State private var showsNowPlaying = false
 
     enum Section: String, CaseIterable, Identifiable {
-        case albums, songs, queue
+        case albums, songs, queue, discover, downloads
 
         var id: String { rawValue }
 
@@ -20,6 +20,8 @@ struct RootView: View {
             case .albums: "Album"
             case .songs: "Semua Lagu"
             case .queue: "Antrian"
+            case .discover: "Temukan"
+            case .downloads: "Unduhan"
             }
         }
 
@@ -28,6 +30,19 @@ struct RootView: View {
             case .albums: "square.grid.2x2.fill"
             case .songs: "music.note.list"
             case .queue: "list.bullet.indent"
+            case .discover: "globe"
+            case .downloads: "arrow.down.circle"
+            }
+        }
+
+        /// Menemukan dan mengunduh dipisahkan dari perpustakaan lokal di
+        /// sidebar. Ini soal alur kerja, bukan soal asal berkas: setelah
+        /// terunduh, lagunya masuk ke Album dan Semua Lagu seperti musik lokal
+        /// mana pun — tidak ada tab "Online" yang menampung mereka terpisah.
+        var isLibrarySection: Bool {
+            switch self {
+            case .albums, .songs, .queue: true
+            case .discover, .downloads: false
             }
         }
     }
@@ -78,7 +93,16 @@ struct RootView: View {
             searchField
 
             VStack(spacing: 2) {
-                ForEach(Section.allCases) { item in
+                ForEach(Section.allCases.filter(\.isLibrarySection)) { item in
+                    sidebarRow(item)
+                }
+
+                Divider()
+                    .overlay(Theme.Colors.separator)
+                    .padding(.horizontal, Theme.Spacing.md)
+                    .padding(.vertical, Theme.Spacing.xs)
+
+                ForEach(Section.allCases.filter { !$0.isLibrarySection }) { item in
                     sidebarRow(item)
                 }
             }
@@ -186,9 +210,11 @@ struct RootView: View {
             SearchResultsView()
         } else {
             switch section {
-            case .albums: LibraryView()
-            case .songs:  AllSongsView()
-            case .queue:  QueueView()
+            case .albums:    LibraryView()
+            case .songs:     AllSongsView()
+            case .queue:     QueueView()
+            case .discover:  DiscoverView()
+            case .downloads: DownloadsView()
             }
         }
     }

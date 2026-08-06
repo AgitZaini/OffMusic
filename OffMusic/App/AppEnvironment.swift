@@ -1,6 +1,8 @@
 import Foundation
 import LibraryKit
 import PlayerKit
+import ArchiveKit
+import DownloadKit
 
 /// Wadah dependensi. Dibangun sekali saat aplikasi mulai, lalu diteruskan ke
 /// seluruh ViewModel.
@@ -16,6 +18,17 @@ final class AppEnvironment {
     let playlists: PlaylistStore
     let scanner: LibraryScanner
     let player: Player
+
+    let musicSource: any MusicSource
+    let downloads: DownloadStore
+    let downloadManager: DownloadManager
+
+    /// Tempat berkas hasil unduhan disimpan.
+    ///
+    /// Folder ini juga didaftarkan sebagai folder perpustakaan, supaya berkas
+    /// yang dipindahkan atau dihapus pengguna di luar aplikasi tetap terpantau
+    /// pemindaian seperti musik lokal lainnya.
+    let downloadFolder: URL
 
     /// Kalau database gagal dibuka, aplikasi tetap jalan dengan database di
     /// memori supaya pengguna melihat pesan kesalahan alih-alih layar mati.
@@ -46,9 +59,34 @@ final class AppEnvironment {
             artwork: artwork
         )
         self.player = Player()
+
+        // Internet Archive meminta User-Agent yang menyebut aplikasi dan kontak.
+        // Ganti kontaknya sebelum dipakai di luar pengembangan lokal.
+        self.musicSource = InternetArchiveSource(
+            userAgent: "OffMusic/0.1 (pemutar musik offline untuk macOS)"
+        )
+        self.downloads = DownloadStore(database: database)
+        self.downloadManager = DownloadManager(store: DownloadStore(database: database))
+        self.downloadFolder = (try? FileManager.default.url(
+            for: .musicDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+        ))?.appendingPathComponent("OffMusic", isDirectory: true)
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent("OffMusic")
     }
 
     func start() async {
         await player.start()
+
+        // Folder unduhan didaftarkan sekali supaya isinya ikut terpantau
+        // pemindaian.
+        try? FileManager.default.createDirectory(
+            at: downloadFolder, withIntermediateDirectories: true
+        )
+        _ = try? await folders.add(path: downloadFolder.path)
+
+        // Pengelola unduhan berjalan sepanjang umur aplikasi; ia sendiri yang
+        // mengembalikan pekerjaan yang tertinggal `downloading` ke antrian.
+        Task { [downloadManager] in
+            await downloadManager.run()
+        }
     }
 }

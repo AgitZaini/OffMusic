@@ -5,7 +5,7 @@ import PackageDescription
 // pemutar tidak peduli asal sebuah track.
 let package = Package(
     name: "PlayerKit",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .library(name: "PlayerKit", targets: ["PlayerKit"])
     ],

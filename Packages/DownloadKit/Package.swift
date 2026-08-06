@@ -5,7 +5,7 @@ import PackageDescription
 // dipetakan menjadi baris tabel — pemetaan itu tidak boleh bocor ke ArchiveKit.
 let package = Package(
     name: "DownloadKit",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .library(name: "DownloadKit", targets: ["DownloadKit"])
     ],

@@ -3,7 +3,11 @@ import Testing
 import GRDB
 @testable import LibraryKit
 
-@Suite("Pemantau folder", .serialized)
+/// Pemantauan hanya ada di macOS — FSEvents tidak ada di iOS, dan aplikasi iOS
+/// disandbox sehingga tidak bisa memantau folder sembarang milik pengguna.
+/// Suite ini karena itu digerbangi, bukan dibuat "lulus" dengan menurunkan
+/// harapannya: di iOS `FolderWatcher` memang tidak melakukan apa pun.
+@Suite("Pemantau folder", .serialized, .enabled(if: FolderWatcher.isSupported))
 struct FolderWatcherTests {
 
     /// Menunggu sampai syaratnya terpenuhi. FSEvents datang dari kernel dengan

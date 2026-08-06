@@ -4,7 +4,7 @@ import PackageDescription
 // LibraryKit hanya boleh bergantung pada GRDB.
 let package = Package(
     name: "LibraryKit",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .library(name: "LibraryKit", targets: ["LibraryKit"])
     ],

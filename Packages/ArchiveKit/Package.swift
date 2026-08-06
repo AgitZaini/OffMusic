@@ -6,7 +6,7 @@ import PackageDescription
 // ke baris tabel. Menambah dependensi di sini akan merusak aturan itu.
 let package = Package(
     name: "ArchiveKit",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .library(name: "ArchiveKit", targets: ["ArchiveKit"])
     ],

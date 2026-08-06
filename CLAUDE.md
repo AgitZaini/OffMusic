@@ -30,7 +30,7 @@ Jangan usulkan atau bangun hal-hal berikut — semuanya sudah ditolak secara sad
 
 | Lapisan | Pilihan | Alasan |
 |---|---|---|
-| Bahasa | Swift 6, strict concurrency | Target `macOS 14+` |
+| Bahasa | Swift 6, strict concurrency | Aplikasi `macOS 14+`; paket di `Packages/` juga `iOS 17+` |
 | UI | SwiftUI | `NSViewRepresentable` hanya kalau benar-benar perlu |
 | Audio | `AVAudioEngine` + `AVAudioPlayerNode` | Bukan `AVPlayer` — lihat alasan di bawah |
 | Database | SQLite via **GRDB.swift** | Skema ditulis tangan, bukan SwiftData |
@@ -76,6 +76,15 @@ OffMusic/
 │   └── DownloadKit/              # antrian unduhan, resume, retry
 └── Tests/
 ```
+
+**Aplikasi hanya macOS; keempat paket lintas-platform.** `Package.swift` di akar menargetkan `macOS 14+` saja, sementara paket di `Packages/` menargetkan `macOS 14+` **dan** `iOS 17+`. Seluruh 213 uji dijalankan dan lulus di kedua platform:
+
+```bash
+cd Packages/LibraryKit
+xcodebuild test -scheme LibraryKit -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+```
+
+Batas ini disengaja: lapisan `Packages/` tidak boleh mengimpor AppKit maupun UIKit sama sekali, dan yang khusus platform dipagari `#if os(macOS)` — sejauh ini hanya `FolderWatcher`, karena FSEvents tidak ada di iOS. Kalau nanti ada versi iOS, yang perlu ditulis ulang cuma lapisan aplikasinya.
 
 **Aturan ketergantungan** — searah, tidak boleh ada siklus:
 

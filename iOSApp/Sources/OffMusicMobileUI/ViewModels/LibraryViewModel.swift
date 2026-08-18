@@ -13,7 +13,7 @@ import LibraryKit
 /// method `addFolder()` yang menunggu sampai selesai.
 @MainActor
 @Observable
-final class LibraryViewModel {
+public final class LibraryViewModel {
 
     private let environment: AppEnvironment
 
@@ -49,7 +49,7 @@ final class LibraryViewModel {
         albums.first { $0.id == selectedAlbumID }
     }
 
-    init(environment: AppEnvironment) {
+    public init(environment: AppEnvironment) {
         self.environment = environment
     }
 
@@ -183,6 +183,45 @@ final class LibraryViewModel {
         if result.failed > 0 { parts.append("\(result.failed) gagal dibaca") }
         if parts.isEmpty { parts.append("tidak ada perubahan") }
         return "Pemindaian selesai — " + parts.joined(separator: ", ")
+    }
+
+    // MARK: - Menghapus
+
+    /// Menghapus track dari perpustakaan **dan** berkas fisiknya dari disk.
+    /// Ini penghapusan sungguhan — kalau track ini berasal dari Internet
+    /// Archive, satu-satunya jalan mendapatkannya lagi adalah mengunduh ulang
+    /// lewat Temukan.
+    ///
+    /// Berkas dihapus dulu, baru baris database — supaya kalau baris
+    /// databasenya sempat terhapus lebih dulu tapi berkasnya gagal terhapus,
+    /// pemindaian berikutnya tidak diam-diam menemukan berkas itu lagi dan
+    /// memasukkannya balik ke perpustakaan.
+    func delete(_ track: Track) async {
+        if let path = track.filePath {
+            deleteFile(atPath: path)
+        }
+        do {
+            try await environment.library.deleteTrack(id: track.id)
+            albumTracks.removeAll { $0.id == track.id }
+            searchResults.removeAll { $0.id == track.id }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Folder yang dipilih pengguna lewat panel berkas punya bookmark
+    /// security-scoped — aksesnya wajib dibuka dulu, kalau tidak
+    /// `FileManager` gagal diam-diam. Folder milik aplikasi sendiri (folder
+    /// unduhan) tidak punya bookmark dan selalu bisa diakses langsung.
+    private func deleteFile(atPath path: String) {
+        guard let owningFolder = folders.first(where: { path.hasPrefix($0.path) }) else {
+            try? FileManager.default.removeItem(atPath: path)
+            return
+        }
+        let (url, _) = owningFolder.resolvedURL()
+        SecurityScopedFolder.withAccess(to: url) {
+            try? FileManager.default.removeItem(atPath: path)
+        }
     }
 
     func dismissError() { errorMessage = nil }

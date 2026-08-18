@@ -11,7 +11,7 @@ import DownloadKit
 /// tab "Online" terpisah, satu perpustakaan.
 @MainActor
 @Observable
-final class DiscoverViewModel {
+public final class DiscoverViewModel {
 
     private let environment: AppEnvironment
 
@@ -36,7 +36,7 @@ final class DiscoverViewModel {
 
     private var searchTask: Task<Void, Never>?
 
-    init(environment: AppEnvironment) {
+    public init(environment: AppEnvironment) {
         self.environment = environment
     }
 

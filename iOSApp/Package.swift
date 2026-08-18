@@ -24,9 +24,21 @@ let package = Package(
         .package(path: "../Packages/DownloadKit")
     ],
     targets: [
+        // Semua Views/ViewModels/Design/AppEnvironment tinggal di sini, bukan
+        // di target executable — Xcode Previews butuh target yang bisa
+        // dikompilasi sebagai dynamic library (untuk suntik-ulang tiap
+        // disimpan), dan `.executableTarget` tidak bisa itu sama sekali,
+        // apapun build setting-nya. Target biasa (`.target`) bisa.
+        .target(
+            name: "OffMusicMobileUI",
+            dependencies: ["LibraryKit", "PlayerKit", "ArchiveKit", "DownloadKit"],
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        // Sengaja ditinggal setipis mungkin — cuma `@main` — supaya semua
+        // kode yang mau di-preview ada di target library di atas.
         .executableTarget(
             name: "OffMusicMobile",
-            dependencies: ["LibraryKit", "PlayerKit", "ArchiveKit", "DownloadKit"],
+            dependencies: ["OffMusicMobileUI"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         )
     ]

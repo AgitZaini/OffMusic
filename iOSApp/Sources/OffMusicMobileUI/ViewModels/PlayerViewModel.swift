@@ -11,7 +11,7 @@ import PlayerKit
 /// dilihat mata.
 @MainActor
 @Observable
-final class PlayerViewModel {
+public final class PlayerViewModel {
 
     private let player: Player
 
@@ -59,7 +59,7 @@ final class PlayerViewModel {
         return min(1, max(0, displayPosition / durationSeconds))
     }
 
-    init(player: Player) {
+    public init(player: Player) {
         self.player = player
     }
 
@@ -67,7 +67,7 @@ final class PlayerViewModel {
         tasks.cancelAll()
     }
 
-    func start() {
+    public func start() {
         guard tasks.event == nil else { return }
 
         tasks.event = Task { [weak self] in
@@ -130,6 +130,17 @@ final class PlayerViewModel {
             notice = error.localizedDescription
         }
         await refreshQueue()
+    }
+
+    /// Memutar `tracks`, dimulai dari `track`, tapi menyaring dulu yang belum
+    /// diunduh — track tanpa berkas tidak boleh masuk antrian pemutaran sama
+    /// sekali, bukan cuma dilewati sesudahnya. Diam saja (tidak melakukan apa
+    /// pun) kalau `track` sendiri belum diunduh, atau tidak ada satu pun track
+    /// terunduh di `tracks`.
+    func play(tracks: [Track], selecting track: Track) async {
+        let downloaded = tracks.filter(\.isOffline)
+        guard let index = downloaded.firstIndex(where: { $0.id == track.id }) else { return }
+        await play(tracks: downloaded, startingAt: index)
     }
 
     func playPause() async {

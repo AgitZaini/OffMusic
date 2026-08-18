@@ -106,11 +106,21 @@ public actor AudioEngine {
 
     // MARK: - Memutar
 
+    /// Nomor generasi pemutaran saat ini. Dinaikkan setiap kali `play(url:)`,
+    /// `stop()`, atau `seek(toSeconds:)` membatalkan apa pun yang sedang
+    /// terjadwal di node — `AVAudioPlayerNode.stop()` memanggil completion
+    /// handler segmen yang dibatalkan itu juga, bukan cuma yang benar-benar
+    /// selesai diputar. Tanpa penanda generasi, callback basi dari segmen yang
+    /// baru dibatalkan disalahartikan sebagai "berkas ini selesai", membuat
+    /// antrian maju sendiri padahal tidak ada yang benar-benar tuntas diputar.
+    private var generation = 0
+
     /// Memuat dan memutar satu berkas, menggantikan apa pun yang sedang berjalan.
     public func play(url: URL, startingAtSeconds seconds: Double = 0) throws {
         let file = try openFile(at: url)
         try configureIfNeeded(for: file.processingFormat)
 
+        generation += 1
         player.stop()
         scheduledAheadFile = nil
         currentFile = file
@@ -119,7 +129,7 @@ public actor AudioEngine {
         seekOffsetFrames = startFrame
         segmentBaseSampleTime = currentNodeSampleTime()
 
-        try schedule(file, fromFrame: startFrame)
+        try schedule(file, fromFrame: startFrame, generation: generation)
         player.play()
         isPlaying = true
     }
@@ -139,14 +149,19 @@ public actor AudioEngine {
         }
 
         scheduledAheadFile = file
-        try schedule(file, fromFrame: 0)
+        // Generasi TIDAK dinaikkan di sini — segmen ini bagian dari sesi
+        // pemutaran yang sama dengan yang sekarang berjalan, jadi callback-nya
+        // tetap sah sampai `play(url:)`/`stop()`/`seek(toSeconds:)` berikutnya.
+        try schedule(file, fromFrame: 0, generation: generation)
         return true
     }
 
-    private func schedule(_ file: AVAudioFile, fromFrame startFrame: AVAudioFramePosition) throws {
+    private func schedule(
+        _ file: AVAudioFile, fromFrame startFrame: AVAudioFramePosition, generation scheduledGeneration: Int
+    ) throws {
         let remaining = file.length - startFrame
         guard remaining > 0 else {
-            finishedPlayingFile()
+            finishedPlayingFile(generation: scheduledGeneration)
             return
         }
 
@@ -174,11 +189,15 @@ public actor AudioEngine {
         ) { [weak self] _ in
             // Callback datang dari thread audio — jangan sentuh keadaan actor
             // di sini, lompat dulu ke dalamnya.
-            Task { [weak self] in await self?.finishedPlayingFile() }
+            Task { [weak self] in await self?.finishedPlayingFile(generation: scheduledGeneration) }
         }
     }
 
-    private func finishedPlayingFile() {
+    private func finishedPlayingFile(generation callbackGeneration: Int) {
+        // Callback basi dari segmen yang sudah dibatalkan oleh play()/stop()/
+        // seek() yang lebih baru — abaikan, bukan kejadian nyata.
+        guard callbackGeneration == generation else { return }
+
         // Berkas berikutnya, kalau ada, sudah mulai berbunyi tepat saat ini.
         if let ahead = scheduledAheadFile {
             currentFile = ahead
@@ -205,6 +224,7 @@ public actor AudioEngine {
     }
 
     public func stop() {
+        generation += 1
         player.stop()
         engine.stop()
         currentFile = nil
@@ -223,6 +243,7 @@ public actor AudioEngine {
         guard let file = currentFile else { return }
         let wasPlaying = isPlaying
 
+        generation += 1
         player.stop()
         scheduledAheadFile = nil
 
@@ -230,7 +251,7 @@ public actor AudioEngine {
         seekOffsetFrames = frame
         segmentBaseSampleTime = currentNodeSampleTime()
 
-        try schedule(file, fromFrame: frame)
+        try schedule(file, fromFrame: frame, generation: generation)
         if wasPlaying {
             player.play()
             isPlaying = true

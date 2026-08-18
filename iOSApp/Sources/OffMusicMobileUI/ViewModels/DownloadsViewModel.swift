@@ -5,7 +5,7 @@ import DownloadKit
 /// Daftar antrian unduhan beserta kemajuannya.
 @MainActor
 @Observable
-final class DownloadsViewModel {
+public final class DownloadsViewModel {
 
     private let environment: AppEnvironment
 
@@ -33,13 +33,13 @@ final class DownloadsViewModel {
     }
     private let tasks = TaskBox()
 
-    init(environment: AppEnvironment) {
+    public init(environment: AppEnvironment) {
         self.environment = environment
     }
 
     deinit { tasks.cancelAll() }
 
-    func start() {
+    public func start() {
         guard tasks.events == nil else { return }
 
         tasks.events = Task { [weak self] in

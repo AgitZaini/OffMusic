@@ -5,7 +5,7 @@ import LibraryKit
 /// Daftar playlist dan isinya.
 @MainActor
 @Observable
-final class PlaylistViewModel {
+public final class PlaylistViewModel {
 
     private let environment: AppEnvironment
 
@@ -21,11 +21,11 @@ final class PlaylistViewModel {
         playlists.first { $0.id == selectedID }
     }
 
-    init(environment: AppEnvironment) {
+    public init(environment: AppEnvironment) {
         self.environment = environment
     }
 
-    func load() async {
+    public func load() async {
         do {
             playlists = try await environment.playlists.all()
             if selectedID == nil { selectedID = playlists.first?.id }

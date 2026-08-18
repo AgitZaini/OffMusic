@@ -10,14 +10,14 @@ import DownloadKit
 /// View tidak pernah menyentuh ini langsung — hanya ViewModel yang boleh, sesuai
 /// aturan "view tetap tipis" di `CLAUDE.md`.
 @MainActor
-final class AppEnvironment {
+public final class AppEnvironment {
 
     let database: LibraryDatabase
     let library: LibraryStore
     let folders: FolderStore
     let playlists: PlaylistStore
     let scanner: LibraryScanner
-    let player: Player
+    public let player: Player
 
     let musicSource: any MusicSource
     let downloads: DownloadStore
@@ -34,7 +34,7 @@ final class AppEnvironment {
     /// memori supaya pengguna melihat pesan kesalahan alih-alih layar mati.
     private(set) var startupError: String?
 
-    init() {
+    public init() {
         let database: LibraryDatabase
         var startupError: String?
         do {
@@ -73,7 +73,7 @@ final class AppEnvironment {
             ?? FileManager.default.temporaryDirectory.appendingPathComponent("OffMusic")
     }
 
-    func start() async {
+    public func start() async {
         await player.start()
 
         // Folder unduhan didaftarkan sekali supaya isinya ikut terpantau

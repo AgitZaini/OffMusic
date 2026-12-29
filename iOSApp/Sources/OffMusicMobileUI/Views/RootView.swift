@@ -27,6 +27,19 @@ public struct RootView: View {
             .sheet(isPresented: $showsNowPlaying) {
                 NowPlayingView()
             }
+            // Di sini, bukan di `MiniPlayerBar`: kalau semua track gagal diputar
+            // tidak ada track aktif, jadi bilah itu sendiri tidak tampil.
+            .alert(
+                "Lagu tidak bisa diputar",
+                isPresented: Binding(
+                    get: { playerModel.notice != nil },
+                    set: { if !$0 { playerModel.dismissNotice() } }
+                )
+            ) {
+                Button("OK") { playerModel.dismissNotice() }
+            } message: {
+                Text(playerModel.notice ?? "")
+            }
     }
 
     private var tabs: some View {

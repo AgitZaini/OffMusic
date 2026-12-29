@@ -17,6 +17,11 @@ import PackageDescription
 let package = Package(
     name: "OffMusicMobile",
     platforms: [.iOS(.v17)],
+    products: [
+        // Dipakai target aplikasi di Device/OffMusicDevice.xcodeproj — binari
+        // paket ini tidak bisa ditandatangani untuk iPhone fisik.
+        .library(name: "OffMusicMobileUI", targets: ["OffMusicMobileUI"])
+    ],
     dependencies: [
         .package(path: "../Packages/LibraryKit"),
         .package(path: "../Packages/PlayerKit"),

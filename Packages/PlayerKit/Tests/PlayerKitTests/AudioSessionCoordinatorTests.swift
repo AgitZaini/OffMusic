@@ -13,7 +13,11 @@ struct AudioSessionCoordinatorTests {
 
         let session = AVAudioSession.sharedInstance()
         #expect(session.category == .playback)
-        #expect(session.categoryOptions.contains(.allowBluetoothA2DP))
+        // `.playback` sudah mengalir ke Bluetooth A2DP dan AirPlay dengan
+        // sendirinya. Meminta opsinya secara eksplisit ditolak iPhone fisik
+        // dengan OSStatus -50, sementara simulator menerimanya — jadi di sini
+        // yang bisa dijaga hanya bahwa opsinya memang tidak dikirim.
+        #expect(session.categoryOptions.isEmpty)
     }
 
     @Test("aktivasi aman dipanggil berulang")

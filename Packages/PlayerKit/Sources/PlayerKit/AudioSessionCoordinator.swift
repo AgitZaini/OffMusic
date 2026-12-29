@@ -41,11 +41,11 @@ public final class AudioSessionCoordinator: @unchecked Sendable {
         try lock.withLock {
             guard !isConfigured else { return }
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(
-                .playback,
-                mode: .default,
-                options: [.allowBluetoothA2DP, .allowAirPlay]
-            )
+            // Tanpa opsi: `.playback` sudah mengalir ke Bluetooth A2DP dan
+            // AirPlay dengan sendirinya. Kedua opsi itu hanya sah untuk
+            // `.playAndRecord` — iPhone fisik menolaknya dengan OSStatus -50,
+            // sementara simulator diam-diam menerimanya.
+            try session.setCategory(.playback, mode: .default)
             try session.setActive(true)
             isConfigured = true
         }

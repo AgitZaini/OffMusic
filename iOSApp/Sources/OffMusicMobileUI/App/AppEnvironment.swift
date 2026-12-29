@@ -71,6 +71,11 @@ public final class AppEnvironment {
         // milik aplikasi di iOS, karena iOS tidak punya padanan ~/Music.
         self.downloadFolder = (try? LibraryDatabase.defaultDownloadFolder())
             ?? FileManager.default.temporaryDirectory.appendingPathComponent("OffMusic")
+
+        // Di sini, bukan di `start()`: `LibraryListView` memindai lewat `.task`
+        // miliknya sendiri, yang bisa mendahului `start()` — dan pemindaian
+        // dengan path wadah lama menganggap semua unduhan hilang.
+        try? database.relocateContainer(home: NSHomeDirectory(), downloadFolder: downloadFolder)
     }
 
     public func start() async {

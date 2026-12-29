@@ -5,26 +5,27 @@ import LibraryKit
 /// menunjuk ke cache, bukan menyimpan gambarnya di database.
 struct ArtworkView: View {
     let path: String?
+    var albumID: Int64?
     var cornerRadius: CGFloat = Theme.Radius.tile
 
     var body: some View {
-        Group {
+        Theme.Colors.artworkPlaceholder.overlay {
             if let image = ArtworkLoader.shared.image(at: path) {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+            } else if let albumID {
+                CoverIllustration(id: albumID)
             } else {
-                placeholder
+                Image(systemName: "music.note")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundStyle(Theme.Colors.textSecondary)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-    }
-
-    private var placeholder: some View {
-        ZStack {
-            Theme.Colors.artworkPlaceholder
-            Image(systemName: "music.note")
-                .font(.system(size: 22, weight: .medium))
-                .foregroundStyle(Theme.Colors.textSecondary.opacity(0.7))
+        .overlay {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(Theme.Colors.separator, lineWidth: 1)
         }
+        .accessibilityHidden(true)
     }
 }
 
@@ -76,11 +77,12 @@ extension SectionHeader where Trailing == EmptyView {
     }
 }
 
-/// Tombol pil, mengikuti bentuk "Get Started" di referensi.
+/// Tombol pil untuk aksi utama dan sekunder.
 struct PillButton: View {
     let title: String
     var systemImage: String?
     var isProminent = true
+    var onBanner = false
     let action: () -> Void
 
     @State private var isHovering = false
@@ -91,19 +93,23 @@ struct PillButton: View {
                 if let systemImage {
                     Image(systemName: systemImage).font(.system(size: 12, weight: .bold))
                 }
-                Text(title).font(Theme.Fonts.cardTitle)
+                Text(title).font(Theme.Fonts.body.weight(.semibold)).lineLimit(1)
             }
-            .padding(.horizontal, Theme.Spacing.lg)
-            .padding(.vertical, Theme.Spacing.sm + 2)
-            .background(
-                Capsule().fill(isProminent ? Theme.Colors.accent : Theme.Colors.surfaceRaised)
-            )
-            .foregroundStyle(isProminent ? Color.white : Theme.Colors.textPrimary)
+            .padding(.horizontal, Theme.Spacing.md)
+            .frame(height: 36)
+            .background(fill, in: Capsule())
+            .foregroundStyle(onBanner ? (isProminent ? Theme.ink : .white)
+                              : (isProminent ? .white : Theme.Colors.textPrimary))
             .scaleEffect(isHovering ? 1.03 : 1)
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovering)
+    }
+
+    private var fill: Color {
+        if onBanner { return isProminent ? .white : .white.opacity(0.18) }
+        return isProminent ? Theme.violet : Theme.Colors.surfaceRaised
     }
 }
 
@@ -122,7 +128,8 @@ struct CircleControl: View {
         Button(action: action) {
             ZStack {
                 if isFilled {
-                    Circle().fill(Theme.Colors.accent)
+                    Circle().fill(Theme.violet)
+                        .shadow(color: Theme.violet.opacity(0.22), radius: 6, y: 3)
                 } else if isActive {
                     Circle().fill(Theme.Colors.accentSoft)
                 }
@@ -131,10 +138,12 @@ struct CircleControl: View {
                     .foregroundStyle(iconColor)
             }
             .frame(width: size, height: size)
+            .contentShape(Circle())
             .scaleEffect(isHovering ? 1.08 : 1)
         }
         .buttonStyle(.plain)
         .help(help)
+        .accessibilityLabel(help)
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovering)
     }
@@ -208,8 +217,11 @@ struct EmptyStateView: View {
     var body: some View {
         VStack(spacing: Theme.Spacing.md) {
             Image(systemName: icon)
-                .font(.system(size: 40, weight: .light))
-                .foregroundStyle(Theme.Colors.accent.opacity(0.65))
+                .font(.system(size: 32, weight: .medium))
+                .foregroundStyle(Theme.Colors.accent)
+                .frame(width: 80, height: 80)
+                .background(Theme.Colors.surfaceRaised, in: Circle())
+                .shadow(color: Theme.violet.opacity(0.1), radius: 14, y: 6)
             Text(title)
                 .font(Theme.Fonts.sectionTitle)
                 .foregroundStyle(Theme.Colors.textPrimary)

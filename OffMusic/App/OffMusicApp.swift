@@ -16,7 +16,7 @@ struct OffMusicApp: App {
 
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
-    @State private var environment = AppEnvironment()
+    @State private var environment: AppEnvironment
     @State private var libraryModel: LibraryViewModel
     @State private var playerModel: PlayerViewModel
     @State private var discoverModel: DiscoverViewModel
@@ -24,7 +24,7 @@ struct OffMusicApp: App {
     @State private var playlistModel: PlaylistViewModel
 
     init() {
-        let environment = AppEnvironment()
+        let environment = AppEnvironment(inMemory: Self.snapshotDirectory != nil)
         _environment = State(initialValue: environment)
         _libraryModel = State(initialValue: LibraryViewModel(environment: environment))
         _playerModel = State(initialValue: PlayerViewModel(player: environment.player))
@@ -43,10 +43,14 @@ struct OffMusicApp: App {
                 .environment(playlistModel)
                 .frame(minWidth: 900, minHeight: 620)
                 .task {
+                    guard Self.snapshotDirectory == nil else { return }
                     await environment.start()
                     playerModel.start()
                     downloadsModel.start()
+                    // Daftarkan folder unduhan sebelum memulai pemantauan.
+                    await libraryModel.load()
                     await playlistModel.load()
+                    if !libraryModel.folders.isEmpty { await libraryModel.scan() }
                 }
         }
         .windowStyle(.hiddenTitleBar)

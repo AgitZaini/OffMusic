@@ -54,6 +54,18 @@ final class PlayerViewModel {
 
     var displayPosition: Double { scrubPosition ?? positionSeconds }
 
+    /// ArchiveKit menyertakan halaman sumber di akhir kredit. Tautkan hanya
+    /// halaman item tersebut, tanpa menafsirkan nama artis sebagai Markdown.
+    static func credit(_ text: String) -> AttributedString {
+        var credit = AttributedString(text)
+        if let start = text.range(of: "https://archive.org/details/", options: .backwards),
+           let url = URL(string: String(text[start.lowerBound...])),
+           let range = credit.range(of: String(text[start.lowerBound...]), options: .backwards) {
+            credit[range].link = url
+        }
+        return credit
+    }
+
     var progress: Double {
         guard durationSeconds > 0 else { return 0 }
         return min(1, max(0, displayPosition / durationSeconds))
@@ -61,6 +73,16 @@ final class PlayerViewModel {
 
     init(player: Player) {
         self.player = player
+    }
+
+    /// Pratinjau tanpa menyalakan mesin audio atau membuka berkas pengguna.
+    static func snapshot(player: Player, track: Track?) -> PlayerViewModel {
+        let model = PlayerViewModel(player: player)
+        model.currentTrack = track
+        model.isPlaying = track != nil
+        model.durationSeconds = Double(track?.durationMS ?? 0) / 1000
+        model.positionSeconds = model.durationSeconds * 0.36
+        return model
     }
 
     deinit {
@@ -122,7 +144,15 @@ final class PlayerViewModel {
 
     // MARK: - Aksi
 
+    func shuffle(tracks: [Track]) async {
+        let offline = tracks.filter(\.isOffline)
+        guard let index = offline.indices.randomElement() else { return }
+        await player.setShuffled(true)
+        await play(tracks: offline, startingAt: index)
+    }
+
     func play(tracks: [Track], startingAt index: Int) async {
+        guard tracks.indices.contains(index) else { return }
         await player.setQueue(tracks, startingAt: index)
         do {
             try await player.play()
@@ -130,6 +160,16 @@ final class PlayerViewModel {
             notice = error.localizedDescription
         }
         await refreshQueue()
+    }
+
+    func playUpcoming(_ track: Track) async {
+        let queue = await player.currentQueue
+        guard track.isOffline, let index = queue.items.firstIndex(where: { $0.id == track.id }) else { return }
+        do {
+            try await player.play(startingAt: index)
+        } catch {
+            notice = error.localizedDescription
+        }
     }
 
     func playPause() async {

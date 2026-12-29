@@ -15,6 +15,27 @@ final class DiscoverViewModel {
 
     private let environment: AppEnvironment
 
+    enum Source { case archive, soundCloud }
+    var source = Source.archive
+    var soundCloudText = "" {
+        didSet { soundCloudError = nil }
+    }
+    private(set) var soundCloudError: String?
+
+    func soundCloudDestination() -> URL? {
+        soundCloudError = nil
+        do {
+            return try SoundCloudLink.destination(for: soundCloudText)
+        } catch {
+            soundCloudError = error.localizedDescription
+            return nil
+        }
+    }
+
+    func browserUnavailable() {
+        soundCloudError = "Peramban tidak dapat membuka SoundCloud."
+    }
+
     var searchText = ""
     private(set) var results: [RemoteItem] = []
     private(set) var totalFound = 0
@@ -34,7 +55,7 @@ final class DiscoverViewModel {
     /// bisa langsung berubah tanpa menunggu antrian dibaca ulang.
     private(set) var queuedIDs: Set<String> = []
 
-    private var searchTask: Task<Void, Never>?
+    private(set) var lastQuery: String?
 
     init(environment: AppEnvironment) {
         self.environment = environment
@@ -47,12 +68,15 @@ final class DiscoverViewModel {
         guard !query.isEmpty else {
             results = []
             totalFound = 0
+            lastQuery = nil
             return
         }
 
-        searchTask?.cancel()
+        guard !isSearching else { return }
         isSearching = true
         errorMessage = nil
+        notice = nil
+        lastQuery = query
         defer { isSearching = false }
 
         do {
@@ -63,6 +87,7 @@ final class DiscoverViewModel {
         } catch {
             errorMessage = error.localizedDescription
             results = []
+            totalFound = 0
         }
     }
 

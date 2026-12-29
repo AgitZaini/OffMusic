@@ -12,27 +12,21 @@ struct NowPlayingPanel: View {
     let onClose: () -> Void
 
     var body: some View {
-        VStack(spacing: Theme.Spacing.lg) {
+        VStack(spacing: 20) {
             titleBar
-
             if let track = playerModel.currentTrack {
                 artwork(for: track)
                 titles(for: track)
                 scrubber
-                transport
+                TransportControls(compact: false)
                 attribution(for: track)
             } else {
-                Spacer()
-                Text("Tidak ada yang diputar")
-                    .font(Theme.Fonts.body)
-                    .foregroundStyle(Theme.Colors.textSecondary)
+                EmptyStateView(icon: "music.note", title: "Belum ada lagu",
+                               message: "Pilih lagu dari perpustakaan untuk memulai.")
             }
-
-            Spacer()
         }
         .padding(Theme.Spacing.lg)
-        .frame(maxHeight: .infinity)
-        .background(Theme.Colors.canvas)
+        .frame(maxWidth: .infinity)
     }
 
     /// Judul ditaruh di lapisan terpisah, bukan di antara dua `Spacer`, supaya
@@ -63,7 +57,7 @@ struct NowPlayingPanel: View {
                 .blur(radius: 18)
                 .padding(-6)
 
-            ArtworkView(path: track.artworkPath, cornerRadius: 999)
+            ArtworkView(path: track.artworkPath, albumID: track.albumID, cornerRadius: 999)
                 .frame(width: 208, height: 208)
                 .overlay(
                     Circle().strokeBorder(Theme.Colors.accent.opacity(0.35), lineWidth: 2)
@@ -119,8 +113,39 @@ struct NowPlayingPanel: View {
         }
     }
 
-    private var transport: some View {
-        HStack(spacing: Theme.Spacing.md) {
+    /// Lisensi CC-BY mewajibkan atribusi, dan kewajiban itu tidak bisa ditunda
+    /// ke "nanti" — kredit artis dan tautan ke sumbernya wajib tampil di layar
+    /// detail track.
+    @ViewBuilder
+    private func attribution(for track: Track) -> some View {
+        if let attribution = track.attribution, !attribution.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                HStack(spacing: Theme.Spacing.xs) {
+                    Image(systemName: "doc.text")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(track.license ?? "Lisensi tidak diketahui")
+                        .font(Theme.Fonts.caption)
+                }
+                .foregroundStyle(Theme.Colors.accent)
+
+                Text(PlayerViewModel.credit(attribution))
+                    .font(Theme.Fonts.caption)
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Theme.Spacing.sm + 2)
+            .background(Theme.Colors.surfaceRaised, in: RoundedRectangle(cornerRadius: Theme.Radius.row))
+        }
+    }
+}
+
+struct TransportControls: View {
+    let compact: Bool
+    @Environment(PlayerViewModel.self) private var playerModel
+
+    var body: some View {
+        HStack(spacing: compact ? 12 : 16) {
             CircleControl(
                 systemImage: "shuffle",
                 isActive: playerModel.isShuffled,
@@ -135,7 +160,7 @@ struct NowPlayingPanel: View {
 
             CircleControl(
                 systemImage: playerModel.isPlaying ? "pause.fill" : "play.fill",
-                size: 56,
+                size: compact ? 39 : 56,
                 isFilled: true,
                 help: playerModel.isPlaying ? "Jeda" : "Putar"
             ) {
@@ -153,32 +178,6 @@ struct NowPlayingPanel: View {
             ) {
                 Task { await playerModel.cycleRepeatMode() }
             }
-        }
-    }
-
-    /// Lisensi CC-BY mewajibkan atribusi, dan kewajiban itu tidak bisa ditunda
-    /// ke "nanti" — kredit artis dan tautan ke sumbernya wajib tampil di layar
-    /// detail track.
-    @ViewBuilder
-    private func attribution(for track: Track) -> some View {
-        if let attribution = track.attribution, !attribution.isEmpty {
-            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                HStack(spacing: Theme.Spacing.xs) {
-                    Image(systemName: "creativecommons.logo")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text(track.license ?? "Lisensi tidak diketahui")
-                        .font(Theme.Fonts.caption)
-                }
-                .foregroundStyle(Theme.Colors.accent)
-
-                Text(attribution)
-                    .font(Theme.Fonts.caption)
-                    .foregroundStyle(Theme.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Theme.Spacing.sm + 2)
-            .cardSurface(radius: Theme.Radius.row)
         }
     }
 }

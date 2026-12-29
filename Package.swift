@@ -21,6 +21,10 @@ let package = Package(
             dependencies: ["LibraryKit", "PlayerKit", "ArchiveKit", "DownloadKit"],
             path: "OffMusic",
             swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        .testTarget(
+            name: "OffMusicTests",
+            dependencies: ["OffMusic", "LibraryKit"]
         )
     ]
 )

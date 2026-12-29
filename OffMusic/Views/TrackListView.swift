@@ -6,6 +6,7 @@ struct TrackRow: View {
     let track: Track
     var index: Int?
     var isCurrent = false
+    var showsCover = true
     let onPlay: () -> Void
 
     @State private var isHovering = false
@@ -13,6 +14,10 @@ struct TrackRow: View {
     var body: some View {
         HStack(spacing: Theme.Spacing.md) {
             leading
+            if showsCover {
+                ArtworkView(path: track.artworkPath, albumID: track.albumID, cornerRadius: 8)
+                    .frame(width: 40, height: 40)
+            }
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(track.title)
@@ -28,6 +33,13 @@ struct TrackRow: View {
 
             Spacer(minLength: Theme.Spacing.sm)
 
+            if showsCover, track.isOffline, let album = track.albumTitle {
+                Text(album).font(Theme.Fonts.body)
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: 170, alignment: .leading)
+                    .layoutPriority(-1)
+            }
             // Track hasil pencarian Internet Archive yang belum diunduh tetap
             // muncul di perpustakaan — ditandai, bukan disembunyikan.
             if !track.isOffline {
@@ -47,11 +59,11 @@ struct TrackRow: View {
                 .fill(rowBackground)
         )
         .contentShape(Rectangle())
-        .onTapGesture(count: 2, perform: onPlay)
+        .onTapGesture(count: 2) { if track.isOffline { onPlay() } }
         .onHover { isHovering = $0 }
         .opacity(track.isOffline ? 1 : 0.72)
         .contextMenu {
-            Button("Putar", action: onPlay)
+            Button("Putar", action: onPlay).disabled(!track.isOffline)
             AddToPlaylistMenu(track: track)
         }
     }
@@ -64,13 +76,14 @@ struct TrackRow: View {
     @ViewBuilder
     private var leading: some View {
         ZStack {
-            if isHovering {
+            if isHovering && track.isOffline {
                 Button(action: onPlay) {
                     Image(systemName: "play.fill")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.Colors.accent)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Putar \(track.title)")
             } else if isCurrent {
                 Image(systemName: "waveform")
                     .font(.system(size: 11, weight: .bold))
@@ -98,12 +111,14 @@ struct AlbumDetailView: View {
         VStack(spacing: 0) {
             AlbumDetailHeader(
                 album: album,
-                onPlay: { Task { await playAll(from: 0) } },
-                onShuffle: {
+                onPlay: {
                     Task {
-                        await playerModel.toggleShuffle()
-                        await playAll(from: 0)
+                        let offline = libraryModel.albumTracks.filter(\.isOffline)
+                        await playerModel.play(tracks: offline, startingAt: 0)
                     }
+                },
+                onShuffle: {
+                    Task { await playerModel.shuffle(tracks: libraryModel.albumTracks) }
                 },
                 onClose: { dismiss() }
             )
@@ -121,7 +136,8 @@ struct AlbumDetailView: View {
                     TrackRow(
                         track: track,
                         index: track.trackNo ?? index + 1,
-                        isCurrent: playerModel.currentTrack?.id == track.id
+                        isCurrent: playerModel.currentTrack?.id == track.id,
+                        showsCover: false
                     ) {
                         Task { await playAll(from: index) }
                     }
@@ -146,8 +162,9 @@ struct AlbumDetailHeader: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Spacing.lg) {
-            ArtworkView(path: album.artworkPath, cornerRadius: Theme.Radius.card)
+            ArtworkView(path: album.artworkPath, albumID: album.id, cornerRadius: Theme.Radius.tile)
                 .frame(width: 148, height: 148)
+                .shadow(color: Theme.ink.opacity(0.17), radius: 8, y: 5)
 
             VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                 Text(album.title)
@@ -158,6 +175,7 @@ struct AlbumDetailHeader: View {
                 Text(album.artistName ?? "Artis tidak diketahui")
                     .font(Theme.Fonts.sectionTitle)
                     .foregroundStyle(Theme.Colors.accent)
+                    .lineLimit(1)
 
                 Text(subtitle)
                     .font(Theme.Fonts.body)
@@ -165,10 +183,16 @@ struct AlbumDetailHeader: View {
 
                 Spacer(minLength: Theme.Spacing.sm)
 
-                HStack(spacing: Theme.Spacing.sm) {
-                    PillButton(title: "Putar", systemImage: "play.fill", action: onPlay)
-                    PillButton(title: "Acak", systemImage: "shuffle",
-                               isProminent: false, action: onShuffle)
+                if album.offlineCount > 0 {
+                    HStack(spacing: Theme.Spacing.sm) {
+                        PillButton(title: "Putar", systemImage: "play.fill", action: onPlay)
+                        if album.offlineCount > 1 {
+                            PillButton(title: "Acak", systemImage: "shuffle",
+                                       isProminent: false, action: onShuffle)
+                        }
+                    }
+                } else {
+                    StatusBadge(text: "Belum diunduh", systemImage: "arrow.down.circle")
                 }
             }
 
@@ -182,6 +206,8 @@ struct AlbumDetailHeader: View {
             .buttonStyle(.plain)
         }
         .padding(Theme.Spacing.lg)
+        .frame(height: 210)
+        .background(Theme.Colors.surface)
     }
 
     private var subtitle: String {
@@ -210,11 +236,14 @@ struct AllSongsView: View {
                 EmptyStateView(
                     icon: "music.note.list",
                     title: "Belum ada lagu",
-                    message: "Tambahkan folder musik supaya OffMusic bisa memindainya."
+                    message: "Tambahkan folder musik atau pilih berkas audio dari Mac.",
+                    actionTitle: "Tambah folder",
+                    action: { Task { await libraryModel.addFolder() } }
                 )
             } else {
                 ScrollView {
                     LazyVStack(spacing: 2) {
+                        SectionHeader("Semua Lagu").padding(.bottom, 10)
                         ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
                             TrackRow(
                                 track: track,
@@ -231,7 +260,7 @@ struct AllSongsView: View {
         }
         .background(Theme.Colors.canvas)
         .navigationTitle("Semua Lagu")
-        .task { await reload() }
+        .task(id: libraryModel.revision) { await reload() }
     }
 
     private func reload() async {
@@ -256,6 +285,7 @@ struct SearchResultsView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 2) {
+                        SectionHeader("Hasil pencarian").padding(.bottom, 10)
                         ForEach(Array(libraryModel.searchResults.enumerated()), id: \.element.id) { index, track in
                             TrackRow(
                                 track: track,
@@ -294,8 +324,11 @@ struct QueueView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 2) {
+                        SectionHeader("Berikutnya").padding(.bottom, 10)
                         ForEach(Array(playerModel.upNext.enumerated()), id: \.element.id) { index, track in
-                            TrackRow(track: track, index: index + 1) {}
+                            TrackRow(track: track, index: index + 1) {
+                                Task { await playerModel.playUpcoming(track) }
+                            }
                         }
                     }
                     .padding(Theme.Spacing.md)

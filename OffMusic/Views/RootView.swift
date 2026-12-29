@@ -5,7 +5,6 @@ import LibraryKit
 struct RootView: View {
 
     @Environment(LibraryViewModel.self) private var libraryModel
-    @Environment(PlayerViewModel.self) private var playerModel
 
     @State private var section: Section = .albums
     @State private var showsNowPlaying = false
@@ -29,10 +28,10 @@ struct RootView: View {
         var icon: String {
             switch self {
             case .albums: "square.grid.2x2.fill"
-            case .songs: "music.note.list"
+            case .songs: "music.note"
             case .playlists: "music.note.list"
             case .queue: "list.bullet.indent"
-            case .discover: "globe"
+            case .discover: "safari"
             case .downloads: "arrow.down.circle"
             }
         }
@@ -51,15 +50,21 @@ struct RootView: View {
 
     var body: some View {
         NavigationSplitView {
-            sidebar
+            LibrarySidebar(section: $section)
+                .navigationSplitViewColumnWidth(min: 206, ideal: 218, max: 264)
         } detail: {
-            HStack(spacing: 0) {
-                content
-                if showsNowPlaying {
-                    Divider().overlay(Theme.Colors.separator)
-                    NowPlayingPanel(onClose: { showsNowPlaying = false })
-                        .frame(width: 320)
-                        .transition(.move(edge: .trailing))
+            GeometryReader { geometry in
+                let compact = geometry.size.width < 895
+                HStack(spacing: 0) {
+                    content
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if showsNowPlaying && !compact { panel }
+                }
+                .overlay(alignment: .trailing) {
+                    if showsNowPlaying && compact {
+                        Theme.ink.opacity(0.24).onTapGesture { showsNowPlaying = false }
+                        panel.shadow(color: .black.opacity(0.18), radius: 16)
+                    }
                 }
             }
         }
@@ -67,141 +72,24 @@ struct RootView: View {
             MiniPlayerBar(isNowPlayingOpen: $showsNowPlaying)
         }
         .background(Theme.Colors.canvas)
+        .tint(Theme.Colors.accent)
         .animation(.easeInOut(duration: 0.22), value: showsNowPlaying)
-        .task {
-            await libraryModel.load()
-            // Pemindaian saat dibuka bersifat inkremental — berkas yang mtime-nya
-            // tidak berubah tidak dibuka sama sekali, jadi ini murah bahkan untuk
-            // perpustakaan besar. Gunanya menangkap berkas yang ditambahkan atau
-            // dihapus selagi aplikasi tertutup.
-            if !libraryModel.folders.isEmpty {
-                await libraryModel.scan()
-            }
+        .onChange(of: section) { showsNowPlaying = false }
+        .alert("Perpustakaan", isPresented: Binding(
+            get: { libraryModel.errorMessage != nil },
+            set: { if !$0 { libraryModel.dismissError() } }
+        )) {
+            Button("Tutup") { libraryModel.dismissError() }
+        } message: {
+            Text(libraryModel.errorMessage ?? "")
         }
     }
 
-    // MARK: - Sidebar
-
-    private var sidebar: some View {
-        @Bindable var libraryModel = libraryModel
-
-        return VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-            Text("OffMusic")
-                .font(Theme.Fonts.screenTitle)
-                .foregroundStyle(Theme.Colors.textPrimary)
-                .padding(.horizontal, Theme.Spacing.md)
-                .padding(.top, Theme.Spacing.sm)
-
-            searchField
-
-            VStack(spacing: 2) {
-                ForEach(Section.allCases.filter(\.isLibrarySection)) { item in
-                    sidebarRow(item)
-                }
-
-                Divider()
-                    .overlay(Theme.Colors.separator)
-                    .padding(.horizontal, Theme.Spacing.md)
-                    .padding(.vertical, Theme.Spacing.xs)
-
-                ForEach(Section.allCases.filter { !$0.isLibrarySection }) { item in
-                    sidebarRow(item)
-                }
-            }
-
-            Spacer()
-
-            libraryFooter
-        }
-        .padding(.vertical, Theme.Spacing.md)
-        .frame(minWidth: 216)
-        .background(Theme.Colors.canvas)
-    }
-
-    private var searchField: some View {
-        @Bindable var libraryModel = libraryModel
-
-        return HStack(spacing: Theme.Spacing.sm) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Theme.Colors.textSecondary)
-
-            TextField("Cari di perpustakaan", text: $libraryModel.searchText)
-                .textFieldStyle(.plain)
-                .font(Theme.Fonts.body)
-                .foregroundStyle(Theme.Colors.textPrimary)
-
-            if libraryModel.isSearching {
-                Button {
-                    libraryModel.searchText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Theme.Colors.textSecondary)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, Theme.Spacing.sm + 2)
-        .padding(.vertical, Theme.Spacing.sm)
-        .background(Theme.Colors.surfaceRaised, in: Capsule())
-        .padding(.horizontal, Theme.Spacing.md)
-    }
-
-    private func sidebarRow(_ item: Section) -> some View {
-        Button {
-            section = item
-        } label: {
-            HStack(spacing: Theme.Spacing.sm) {
-                Image(systemName: item.icon)
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 20)
-                Text(item.title).font(Theme.Fonts.cardTitle)
-                Spacer()
-            }
-            .padding(.horizontal, Theme.Spacing.sm + 2)
-            .padding(.vertical, Theme.Spacing.sm)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
-                    .fill(section == item ? Theme.Colors.accentSoft : .clear)
-            )
-            .foregroundStyle(section == item ? Theme.Colors.accent : Theme.Colors.textSecondary)
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, Theme.Spacing.sm)
-    }
-
-    private var libraryFooter: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
-            Divider().overlay(Theme.Colors.separator)
-
-            if libraryModel.isScanning {
-                HStack(spacing: Theme.Spacing.sm) {
-                    ProgressView().controlSize(.small)
-                    Text("Memindai…")
-                        .font(Theme.Fonts.caption)
-                        .foregroundStyle(Theme.Colors.textSecondary)
-                }
-            } else {
-                Button {
-                    Task { await libraryModel.scan() }
-                } label: {
-                    Label("Pindai ulang", systemImage: "arrow.clockwise")
-                        .font(Theme.Fonts.caption)
-                        .foregroundStyle(Theme.Colors.textSecondary)
-                }
-                .buttonStyle(.plain)
-            }
-
-            Button {
-                Task { await libraryModel.addFolder() }
-            } label: {
-                Label("Tambah folder musik", systemImage: "folder.badge.plus")
-                    .font(Theme.Fonts.caption)
-                    .foregroundStyle(Theme.Colors.accent)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, Theme.Spacing.md)
+    private var panel: some View {
+        ScrollView { NowPlayingPanel(onClose: { showsNowPlaying = false }) }
+            .background(Theme.Colors.surface)
+            .frame(width: 320)
+            .transition(.move(edge: .trailing))
     }
 
     // MARK: - Isi
@@ -212,7 +100,7 @@ struct RootView: View {
             SearchResultsView()
         } else {
             switch section {
-            case .albums:    LibraryView()
+            case .albums:    LibraryView { section = .discover }
             case .songs:     AllSongsView()
             case .playlists: PlaylistView()
             case .queue:     QueueView()
@@ -220,5 +108,142 @@ struct RootView: View {
             case .downloads: DownloadsView()
             }
         }
+    }
+}
+
+struct LibrarySidebar: View {
+    @Environment(LibraryViewModel.self) private var library
+    @Binding var section: RootView.Section
+    @FocusState private var searching: Bool
+    @State private var hovered: RootView.Section?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 9) {
+                Image(systemName: "waveform")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: 32)
+                    .background(Theme.violet.gradient, in: RoundedRectangle(cornerRadius: 10))
+                Text("OffMusic")
+                    .font(.system(size: 23, weight: .bold, design: .rounded))
+                    .foregroundStyle(Theme.Colors.textPrimary)
+            }
+            .padding(.leading, 6)
+
+            searchField
+            group("Koleksi", librarySection: true)
+            group("Jelajahi", librarySection: false)
+            Spacer(minLength: 0)
+            footer
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 20)
+        .background(Theme.Colors.surface)
+    }
+
+    private var searchField: some View {
+        @Bindable var library = library
+        return HStack(spacing: 8) {
+            Button { searching = true } label: {
+                Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold))
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("f")
+            .accessibilityLabel("Cari musik")
+            TextField("Cari musik", text: $library.searchText)
+                .textFieldStyle(.plain)
+                .font(Theme.Fonts.body)
+                .foregroundStyle(Theme.Colors.textPrimary)
+                .focused($searching)
+                .onExitCommand { library.searchText = ""; searching = false }
+            if !library.searchText.isEmpty {
+                Button { library.searchText = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Hapus pencarian")
+            } else {
+                Text("⌘F").font(Theme.Fonts.caption)
+            }
+        }
+        .foregroundStyle(Theme.Colors.textSecondary)
+        .padding(.horizontal, 11)
+        .frame(height: 35)
+        .background(Theme.Colors.surfaceRaised, in: RoundedRectangle(cornerRadius: 11))
+        .overlay {
+            RoundedRectangle(cornerRadius: 11)
+                .strokeBorder(searching ? Theme.Colors.accent : Theme.Colors.separator)
+        }
+    }
+
+    private func group(_ title: String, librarySection: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title.uppercased())
+                .font(Theme.Fonts.eyebrow).tracking(1.2)
+                .foregroundStyle(Theme.Colors.textSecondary)
+                .padding(.leading, 12)
+                .padding(.bottom, 4)
+            ForEach(RootView.Section.allCases.filter { $0.isLibrarySection == librarySection }) { item in
+                let selected = section == item && !library.isSearching
+                Button {
+                    library.searchText = ""
+                    searching = false
+                    section = item
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 14, weight: .semibold)).frame(width: 20)
+                        Text(item.title).font(Theme.Fonts.body.weight(.semibold))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 36)
+                    .background(
+                        selected ? Theme.violet : (hovered == item ? Theme.Colors.surfaceRaised : .clear),
+                        in: RoundedRectangle(cornerRadius: 11)
+                    )
+                    .foregroundStyle(selected ? .white : Theme.Colors.textPrimary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .onHover { hovered = $0 ? item : nil }
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            Button {
+                Task { await library.addFolder() }
+            } label: {
+                Label("Tambah folder", systemImage: "folder.badge.plus")
+                    .font(Theme.Fonts.body.weight(.semibold))
+            }
+            .buttonStyle(.plain)
+            .disabled(library.isScanning || library.isImporting)
+            Spacer()
+            if library.isScanning || library.isImporting {
+                ProgressView().controlSize(.small)
+            } else {
+                Button {
+                    Task { await library.scan() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(width: 26, height: 26)
+                        .background(Theme.Colors.surfaceRaised, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Pindai ulang (⌘R)")
+                .accessibilityLabel("Pindai ulang")
+            }
+        }
+        .foregroundStyle(Theme.Colors.accent)
+        .padding(.horizontal, 6)
+        .padding(.top, 12)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.Colors.separator).frame(height: 1) }
+        .help(library.scanStatus ?? "Kelola folder musik")
     }
 }

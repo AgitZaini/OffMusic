@@ -329,6 +329,10 @@ public struct LibraryStore: Sendable {
             for row in rows {
                 let path = row["file_path"] as String
                 guard !presentPaths.contains(path) else { continue }
+                // `presentPaths` hanya berisi ekstensi yang dipindai, sementara
+                // unduhan juga bisa berupa `.mp4`. Tidak ditelusuri bukan
+                // berarti hilang.
+                guard !FileManager.default.fileExists(atPath: path) else { continue }
                 let id = row["id"] as Int64
 
                 if (row["source"] as String? ?? "local") == "local" {

@@ -204,6 +204,30 @@ struct LibraryScannerTests {
         #expect(track.attribution == "Grateful Dead — Cornell 77")
     }
 
+    /// Internet Archive menyajikan audio sebagai `.mp4` juga, dan `ArchiveKit`
+    /// memang mengunduhnya, sementara pemindai sengaja tidak mengindeks video.
+    /// Berkas yang tidak ditelusuri bukan berarti hilang.
+    @Test("unduhan .mp4 yang masih ada di disk tidak dianggap hilang")
+    func keepsDownloadedFileOutsideScannedExtensions() async throws {
+        let temp = try TempFolder()
+        let file = try temp.write("isi tiruan", to: "Konser/lagu.ia.mp4")
+
+        let harness = try makeHarness()
+        let id = try await harness.store.upsertTrack(TrackDraft(
+            title: "Game Over",
+            filePath: file.path,
+            source: "archive_org",
+            sourceID: "A7X-2025-08-31",
+            sourceFile: "lagu.ia.mp4"
+        ))
+
+        let result = try await harness.scanner.scan(folder: temp.url)
+
+        #expect(result.removed == 0)
+        let track = try #require(try await harness.store.track(id: id))
+        #expect(track.filePath == file.path)
+    }
+
     @Test("folder lain tidak ikut terpangkas")
     func pruningIsScopedToScannedFolder() async throws {
         let temp = try TempFolder()

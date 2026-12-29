@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import LibraryKit
 import AppKit
+import UniformTypeIdentifiers
 
 /// Keadaan layar perpustakaan: daftar album, isi album terpilih, pencarian, dan
 /// kemajuan pemindaian.
@@ -12,6 +13,16 @@ final class LibraryViewModel {
     private let environment: AppEnvironment
 
     private(set) var albums: [Album] = []
+    private(set) var counts = (total: 0, offline: 0)
+    private(set) var revision = 0
+    enum AlbumOrder: String, CaseIterable {
+        case title = "Judul"
+        case artist = "Artis"
+        case newest = "Tahun terbaru"
+    }
+    var order: AlbumOrder = .title {
+        didSet { sortAlbums() }
+    }
     private(set) var albumTracks: [Track] = []
     private(set) var searchResults: [Track] = []
     private(set) var folders: [FolderStore.Folder] = []
@@ -22,6 +33,8 @@ final class LibraryViewModel {
     }
 
     private(set) var isScanning = false
+    private(set) var isImporting = false
+    private(set) var importSummary: String?
     private(set) var scanStatus: String?
     private(set) var errorMessage: String?
 
@@ -47,11 +60,44 @@ final class LibraryViewModel {
 
     func load() async {
         do {
-            albums = try await environment.library.albums()
+            try await reloadCollection()
             folders = try await environment.folders.all()
             startWatching()
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func reloadCollection() async throws {
+        albums = try await environment.library.albums().filter { $0.trackCount > 0 }
+        if order != .title { sortAlbums() }
+        counts = try await environment.library.trackCounts()
+        revision += 1
+        if isSearching { scheduleSearch() }
+    }
+
+    private func sortAlbums() {
+        albums.sort { lhs, rhs in
+            switch order {
+            case .artist where lhs.artistName != rhs.artistName:
+                return (lhs.artistName ?? "").localizedStandardCompare(rhs.artistName ?? "") == .orderedAscending
+            case .newest where lhs.year != rhs.year:
+                return (lhs.year ?? 0) > (rhs.year ?? 0)
+            default:
+                return lhs.title.localizedStandardCompare(rhs.title) == .orderedAscending
+            }
+        }
+    }
+
+    func playableTracks(in album: Album? = nil) async -> [Track] {
+        do {
+            if let album {
+                return try await environment.library.tracks(inAlbum: album.id).filter(\.isOffline)
+            }
+            return try await environment.library.offlineTracks()
+        } catch {
+            errorMessage = error.localizedDescription
+            return []
         }
     }
 
@@ -65,7 +111,7 @@ final class LibraryViewModel {
 
         watcher.start(paths: paths) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, !self.isScanning else { return }
+                guard let self, !self.isScanning, !self.isImporting else { return }
                 await self.scan()
             }
         }
@@ -84,10 +130,8 @@ final class LibraryViewModel {
         }
     }
 
-    /// Seluruh lagu di perpustakaan. Dibatasi supaya membuka layar ini tidak
-    /// menarik 50.000 baris sekaligus ke memori.
-    func allTracks(limit: Int = 5_000) async throws -> [Track] {
-        try await environment.library.allTracks(limit: limit)
+    func allTracks() async throws -> [Track] {
+        try await environment.library.allTracks()
     }
 
     // MARK: - Pencarian
@@ -118,8 +162,31 @@ final class LibraryViewModel {
 
     // MARK: - Folder & pemindaian
 
+    func importAudio() async {
+        guard !isImporting, !isScanning else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = MetadataReader.audioExtensions.compactMap { UTType(filenameExtension: $0) }
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Impor"
+        panel.message = "Pilih berkas audio untuk disalin ke folder musik OffMusic."
+        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        guard panel.runModal() == .OK else { return }
+
+        isImporting = true
+        defer { isImporting = false }
+        importSummary = nil
+        let importer = LocalAudioImporter(
+            destination: environment.downloadFolder.appendingPathComponent("Impor", isDirectory: true),
+            libraryFolders: folders.map { $0.resolvedURL().url }
+        )
+        let result = await importer.importFiles(panel.urls)
+        if result.added + result.existing > 0 { await scan() }
+        importSummary = result.summary
+    }
+
     /// Membuka panel pemilih folder, lalu memindainya.
     func addFolder() async {
+        guard !isScanning, !isImporting else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -135,6 +202,7 @@ final class LibraryViewModel {
             // sudah hilang dan yang tersimpan cuma teks path.
             try await environment.folders.add(url: url)
             folders = try await environment.folders.all()
+            startWatching()
             await scan()
         } catch {
             errorMessage = error.localizedDescription
@@ -149,7 +217,7 @@ final class LibraryViewModel {
 
         do {
             let result = try await environment.scanner.scanAllFolders()
-            albums = try await environment.library.albums()
+            try await reloadCollection()
             if let id = selectedAlbumID {
                 albumTracks = try await environment.library.tracks(inAlbum: id)
             }

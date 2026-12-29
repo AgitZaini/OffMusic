@@ -24,6 +24,14 @@ for bundle in "$ROOT/.build/$CONFIG"/*.bundle; do
     [ -e "$bundle" ] && cp -R "$bundle" "$APP/Contents/Resources/"
 done
 
+# Ikon aplikasi (dibuat ulang dengan: swift Scripts/make-icons.swift).
+ICNS="$ROOT/Assets/Icons/Note-3D/OffMusic.icns"
+if [ -f "$ICNS" ]; then
+    cp "$ICNS" "$APP/Contents/Resources/OffMusic.icns"
+else
+    echo "peringatan: ikon belum dibuat — jalankan 'swift Scripts/make-icons.swift'" >&2
+fi
+
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -33,6 +41,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleDisplayName</key>       <string>OffMusic</string>
     <key>CFBundleIdentifier</key>        <string>id.offmusic.app</string>
     <key>CFBundleExecutable</key>        <string>OffMusic</string>
+    <key>CFBundleIconFile</key>          <string>OffMusic</string>
     <key>CFBundlePackageType</key>       <string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.1</string>
     <key>CFBundleVersion</key>           <string>1</string>

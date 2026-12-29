@@ -61,6 +61,7 @@ OffMusic/
 │   └── bundle-app.sh             # merakit .app dari binari SwiftPM
 ├── iOSApp/                       # target aplikasi iOS — percobaan, lihat catatan di bawah
 │   ├── Package.swift             # paket terpisah, platforms: [.iOS(.v17)]
+│   ├── Device/                   # project Xcode tipis, untuk pasang ke iPhone fisik
 │   ├── Sources/OffMusicMobile/   # App/ViewModels/Views iOS sendiri
 │   └── Scripts/run-simulator.sh  # build + bundle + install + launch simulator
 ├── Packages/
@@ -81,7 +82,7 @@ OffMusic/
 └── Tests/
 ```
 
-**Aplikasi hanya macOS; keempat paket lintas-platform.** `Package.swift` di akar menargetkan `macOS 14+` saja, sementara paket di `Packages/` menargetkan `macOS 14+` **dan** `iOS 17+`. Seluruh 213 uji dijalankan dan lulus di kedua platform:
+**Aplikasi hanya macOS; keempat paket lintas-platform.** `Package.swift` di akar menargetkan `macOS 14+` saja, sementara paket di `Packages/` menargetkan `macOS 14+` **dan** `iOS 17+`. Seluruh 237 uji dijalankan dan lulus di kedua platform, ditambah 2 uji sesi audio yang khusus iOS:
 
 ```bash
 cd Packages/LibraryKit
@@ -92,7 +93,11 @@ Batas ini disengaja: lapisan `Packages/` tidak boleh mengimpor AppKit maupun UIK
 
 **`iOSApp/` berstatus percobaan, bukan target yang dipelihara paralel dengan macOS.** Dibangun untuk membuktikan seluruh `Packages/` benar-benar portabel dan aplikasinya bisa berjalan sungguhan di iOS Simulator — sudah terbukti: pemindaian, pembacaan tag FLAC, ekstraksi sampul, dan pemutaran semuanya jalan dengan data nyata. Tapi `AppEnvironment` dan sebagian besar ViewModel di `iOSApp/Sources/OffMusicMobile/` adalah **salinan** dari `OffMusic/App/` dan `OffMusic/ViewModels/` versi macOS — bukan lewat paket bersama. Ini disengaja (lihat komentar `ponytail:` di `iOSApp/Package.swift`) supaya struktur impor aplikasi macOS yang sudah jalan tidak ikut berubah demi mengurangi duplikasi beberapa ratus baris kode glue. Kalau iOS jadi target yang benar-benar dipelihara, upgrade ke paket `AppCore` bersama dulu sebelum menambah fitur — jangan menduplikasi ViewModel baru ke `iOSApp/` tanpa mempertimbangkan itu.
 
-Aplikasi iOS-nya juga tidak punya `.xcodeproj` — `iOSApp/Package.swift` dibangun langsung lewat `xcodebuild -scheme OffMusicMobile -destination 'platform=iOS Simulator,...'` tanpa proyek Xcode sama sekali (diverifikasi bisa dilakukan sebelum kode ditulis). `iOSApp/Scripts/run-simulator.sh` merakit hasilnya jadi `.app`, menandatanganinya ad-hoc, lalu memasang dan menjalankannya — pola yang sama dengan `Scripts/bundle-app.sh` macOS, dengan tambahan langkah penandatanganan yang iOS wajibkan bahkan untuk simulator.
+Di simulator, aplikasi iOS tidak butuh `.xcodeproj` — `iOSApp/Package.swift` dibangun langsung lewat `xcodebuild -scheme OffMusicMobile -destination 'platform=iOS Simulator,...'` tanpa proyek Xcode sama sekali (diverifikasi bisa dilakukan sebelum kode ditulis). `iOSApp/Scripts/run-simulator.sh` merakit hasilnya jadi `.app`, menandatanganinya ad-hoc, lalu memasang dan menjalankannya — pola yang sama dengan `Scripts/bundle-app.sh` macOS, dengan tambahan langkah penandatanganan yang iOS wajibkan bahkan untuk simulator.
+
+**iPhone fisik memakai `iOSApp/Device/OffMusicDevice.xcodeproj`, skema `OffMusic`.** `Package.swift` hanya menghasilkan binari mentah tanpa `.app`, dan paket SwiftPM tidak punya tempat untuk pengaturan signing, jadi perangkat fisik butuh target aplikasi sungguhan. Project ini sengaja setipis mungkin: satu target yang memakai ulang `OffMusicMobileApp.swift` dan menautkan produk `OffMusicMobileUI`. Letaknya di subfolder supaya `xcodebuild` di `iOSApp/` tetap memakai `Package.swift`. `Device/Info.plist` adalah salinan plist di `run-simulator.sh`, jadi ubah keduanya bersamaan. Akunnya Personal Team (gratis), jadi aplikasi di HP berhenti bisa dibuka 7 hari setelah dipasang sampai dijalankan ulang dari Xcode.
+
+**Simulator tidak membuktikan perilaku iPhone.** Tiga hal ini baru ketahuan saat dijalankan di perangkat fisik: `setCategory(.playback, options: [.allowBluetoothA2DP, .allowAirPlay])` ditolak iPhone dengan OSStatus -50 (opsi itu hanya sah untuk `.playAndRecord`); closure yang diserahkan ke MediaPlayer, seperti `MPMediaItemArtwork` dan handler `MPRemoteCommand`, wajib `@Sendable` karena dipanggil dari antrean lain, kalau tidak mewarisi isolasi main actor dan menghentikan aplikasi saat runtime; dan wadah data berganti UUID setiap aplikasi dipasang ulang. Fitur yang menyentuh audio, Now Playing, atau path berkas perlu dicoba di iPhone sebelum dinyatakan selesai.
 
 **Aturan ketergantungan** — searah, tidak boleh ada siklus:
 
@@ -168,6 +173,8 @@ Skema lengkap ada di `schema.sql`. Yang paling sering salah:
 **`tracks_fts.rowid` selalu sama dengan `tracks.id`.** Tidak ada tabel jembatan — cukup `JOIN v_tracks v ON v.id = f.rowid`. Tabelnya contentless, jadi isinya **wajib diperbarui manual** setiap kali track disisipkan atau judul/artis/albumnya berubah: `DELETE` dulu berdasarkan rowid, lalu `INSERT`. Yang otomatis hanya penghapusan, lewat trigger `BEFORE DELETE`. Jangan menghapus `contentless_delete = 1` dari definisi tabel — tanpa itu SQLite menolak `DELETE` dan setiap penghapusan track akan gagal.
 
 **Folder perpustakaan diakses lewat bookmark, bukan lewat path.** `library_folders.bookmark` menyimpan bookmark security-scoped; path hanya teks, dan tidak membawa izin apa pun. Di aplikasi yang disandbox — syarat Mac App Store, dan wajib di iOS — akses dari panel pemilih berkas hilang begitu aplikasi berhenti, jadi tanpa bookmark folder musik pengguna jadi tidak terbaca setelah dijalankan ulang. Pakai `FolderStore.add(url:)` yang membuat bookmark selagi aksesnya masih terbuka, jangan `add(path:)`. Setiap pembacaan berkas di dalamnya dibungkus `SecurityScopedFolder.withAccess`.
+
+**Path tersimpan absolut, sementara wadah aplikasi iOS tidak tetap.** UUID di path berganti setiap aplikasi dipasang ulang. `LibraryDatabase.relocateContainer` menyesuaikannya saat aplikasi mulai, sebelum pemindaian pertama. Kolom baru yang menyimpan path ke dalam wadah wajib ditambahkan ke `containerPathColumns`.
 
 **Semua perubahan skema lewat migrasi GRDB.** Jangan mengedit `schema.sql` untuk database yang sudah terisi. Tambahkan migrasi baru di `LibraryKit/Database/Migrations.swift` dan perbarui `schema.sql` agar tetap cocok untuk instalasi baru.
 

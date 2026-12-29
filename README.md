@@ -25,6 +25,16 @@ Setelah diunduh, track dari Internet Archive **tidak dibedakan** dari file lokal
 
 Fitur lain yang sudah jalan: pencarian teks penuh (FTS5), playlist dengan urutan bisa diseret, antrian pemutaran, pemantauan folder otomatis (macOS), dan atribusi lisensi Creative Commons yang tampil di setiap track hasil unduhan — bukan formalitas, tapi kewajiban lisensinya.
 
+Di iOS, pemutarannya juga menyatu dengan sistem: judul, artis, dan sampul muncul di **Layar Terkunci dan Pusat Kendali** lengkap dengan penggeser posisi, dan tombol di headset/AirPods/mobil ikut berfungsi — jadi musiknya bisa dikendalikan tanpa membuka aplikasinya, persis seperti aplikasi Musik bawaan.
+
+### Mengimpor unduhan resmi SoundCloud di macOS
+
+1. Buka **Temukan → SoundCloud**. Ketik judul atau nama artis, atau tempel tautan lagu, lalu pilih **Buka SoundCloud**.
+2. Masuk di peramban. Gunakan **Download file** jika kreator [mengizinkan unduhan](https://help.soundcloud.com/hc/en-us/articles/115003448787-Downloading-tracks).
+3. Kembali ke OffMusic, klik **Impor berkas**, lalu pilih satu atau beberapa berkas audio. OffMusic menyimpan salinannya di `~/Music/OffMusic/Impor` dan mempertahankan berkas asli. Musik tanpa tag album tetap muncul di **Semua Lagu**.
+
+[Ketentuan API SoundCloud](https://developers.soundcloud.com/docs/api/terms-of-use) melarang aplikasi menyimpan audio dari API untuk pemutaran offline. Proses masuk dan unduhan dilakukan di situs SoundCloud. OffMusic membaca berkas lokal yang kamu pilih. Untuk unduhan langsung di aplikasi, gunakan **Temukan → Internet Archive**.
+
 ### Yang sengaja tidak dibangun
 
 - **Streaming.** Semua pemutaran dari file di disk — tidak ada buffering atau adaptive bitrate.
@@ -103,7 +113,13 @@ cd iOSApp
 ./Scripts/run-simulator.sh
 ```
 
-Build, rakit `.app`, tanda tangani, pasang, dan jalankan otomatis di iOS Simulator. Sama seperti macOS, tidak ada `.xcodeproj` — `Package.swift` dibuka langsung, termasuk lewat Xcode kalau ingin pakai Preview Canvas.
+Build, rakit `.app`, tanda tangani, pasang, dan jalankan otomatis di iOS Simulator. Untuk simulator tidak perlu `.xcodeproj` — `Package.swift` dibuka langsung, termasuk lewat Xcode kalau ingin pakai Preview Canvas.
+
+Untuk iPhone fisik, tutup dulu jendela Xcode yang membuka `Package.swift`, lalu buka project ini, pilih skema `OffMusic` dan iPhone-nya, dan tekan Run:
+
+```bash
+open iOSApp/Device/OffMusicDevice.xcodeproj
+```
 
 ### Menerapkan skema database
 
@@ -116,6 +132,12 @@ sqlite3 ~/Library/Application\ Support/OffMusic/library.db < schema.sql
 ## Menguji
 
 ```bash
+# Aplikasi macOS, termasuk tautan SoundCloud dan impor audio lokal
+swift test
+
+# Potret tampilan macOS dengan koleksi contoh di memori
+swift run OffMusic --snapshot /tmp/potret
+
 # Satu paket
 swift test --package-path Packages/PlayerKit
 
@@ -136,6 +158,9 @@ Uji memakai [swift-testing](https://github.com/swiftlang/swift-testing), bukan X
 - [x] Manajer unduhan dengan retry (`DownloadKit`)
 - [x] Aplikasi macOS — perpustakaan, penemuan, unduhan, playlist, pencarian, pemantauan folder
 - [x] Aplikasi iOS — fitur setara macOS, tampilan disesuaikan konvensi iOS
+- [x] Ikon aplikasi — [pilihan 3D dan flat](Assets/Icons/README.md), dirakit lewat `Scripts/make-icons.swift`
+- [x] Layar Terkunci & Pusat Kendali di iOS (`MPNowPlayingInfoCenter` + `MPRemoteCommandCenter`)
+- [ ] Integrasi yang sama untuk macOS (tombol media di papan ketik) — belum dikerjakan
 - [ ] ReplayGain (analisis kenyaringan) — belum dikerjakan
 
 ## Lisensi & atribusi

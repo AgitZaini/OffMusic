@@ -1,28 +1,35 @@
 import SwiftUI
 import ArchiveKit
 
-/// Mencari musik berlisensi terbuka di Internet Archive.
 struct DiscoverView: View {
-
     @Environment(DiscoverViewModel.self) private var model
 
     var body: some View {
-        @Bindable var model = model
-
-        VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-            header
-            searchBar
-
-            if model.isSearching {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if model.results.isEmpty {
-                EmptyStateView(
-                    icon: "globe",
-                    title: "Cari musik berlisensi terbuka",
-                    message: "Internet Archive menyimpan rekaman konser, rilisan netlabel, dan piringan hitam lama. Setelah diunduh, lagunya masuk ke perpustakaan yang sama dengan musik lokalmu."
-                )
+        VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
+            DiscoverHeader()
+            if model.source == .soundCloud {
+                ScrollView {
+                    SoundCloudView()
+                }
             } else {
-                resultList
+                searchBar
+                if model.isSearching {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if model.results.isEmpty {
+                    EmptyStateView(
+                        icon: "building.columns",
+                        title: model.lastQuery == nil ? "Jelajahi Internet Archive" : "Tidak ada hasil",
+                        message: model.lastQuery == nil
+                            ? "Cari rilisan netlabel, konser, atau rekaman lama. Periksa lisensinya sebelum mengunduh."
+                            : "Coba judul lagu atau nama artis lain."
+                    )
+                } else {
+                    Text("\(model.totalFound) hasil di Internet Archive")
+                        .font(Theme.Fonts.body)
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                    resultList
+                }
+                noticeBar
             }
         }
         .padding(Theme.Spacing.lg)
@@ -32,25 +39,6 @@ struct DiscoverView: View {
             set: { if $0 == nil { model.closeItem() } }
         )) { item in
             ArchiveItemSheet(item: item)
-        }
-        .overlay(alignment: .bottom) { noticeBar }
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            Text("Temukan")
-                .font(Theme.Fonts.screenTitle)
-                .foregroundStyle(Theme.Colors.textPrimary)
-
-            if model.totalFound > 0 {
-                Text("\(model.totalFound) item ditemukan")
-                    .font(Theme.Fonts.body)
-                    .foregroundStyle(Theme.Colors.textSecondary)
-            } else {
-                Text("Musik berlisensi terbuka dari Internet Archive")
-                    .font(Theme.Fonts.body)
-                    .foregroundStyle(Theme.Colors.textSecondary)
-            }
         }
     }
 
@@ -79,12 +67,13 @@ struct DiscoverView: View {
                 Text("Terkecil").tag(QualityPreference.smallest)
             }
             .labelsHidden()
-            .frame(width: 130)
+            .frame(width: 112)
             .help("Varian berkas yang dipilih dari tiap item")
 
             PillButton(title: "Cari", systemImage: "arrow.right") {
                 Task { await model.search() }
             }
+            .disabled(model.isSearching)
         }
     }
 
@@ -205,7 +194,7 @@ struct LicenseBadge: View {
         case "publicdomain", "CC0-1.0": "checkmark.seal"
         case "unknown":                 "questionmark.circle"
         case "etree-taper":             "person.wave.2"
-        default:                        "creativecommons.logo"
+        default:                        "doc.text"
         }
     }
 

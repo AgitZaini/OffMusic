@@ -15,15 +15,15 @@ struct MiniPlayerBar: View {
 
             HStack(spacing: Theme.Spacing.md) {
                 nowPlayingLabel
-                Spacer(minLength: Theme.Spacing.md)
+                Spacer(minLength: 0)
                 transport
-                Spacer(minLength: Theme.Spacing.md)
+                Spacer(minLength: 0)
                 trailing
             }
-            .padding(.horizontal, Theme.Spacing.md)
-            .padding(.vertical, Theme.Spacing.sm)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 12)
         }
-        .background(.ultraThinMaterial)
+        .background(Theme.Colors.surfaceRaised.shadow(color: Theme.ink.opacity(0.08), radius: 12, y: -3))
         .overlay(alignment: .top) {
             Rectangle().fill(Theme.Colors.separator).frame(height: 1)
         }
@@ -33,44 +33,30 @@ struct MiniPlayerBar: View {
 
     private var nowPlayingLabel: some View {
         HStack(spacing: Theme.Spacing.sm) {
-            ArtworkView(path: playerModel.currentTrack?.artworkPath, cornerRadius: Theme.Radius.row)
-                .frame(width: 44, height: 44)
+            ArtworkView(path: playerModel.currentTrack?.artworkPath, albumID: playerModel.currentTrack?.albumID,
+                        cornerRadius: Theme.Radius.row)
+                .frame(width: 52, height: 52)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(playerModel.currentTrack?.title ?? "Tidak ada yang diputar")
+            VStack(alignment: .leading, spacing: 4) {
+                Text(playerModel.currentTrack?.title ?? "Belum ada lagu")
                     .font(Theme.Fonts.cardTitle)
                     .foregroundStyle(Theme.Colors.textPrimary)
                     .lineLimit(1)
 
-                Text(playerModel.currentTrack?.artistName ?? "—")
-                    .font(Theme.Fonts.caption)
+                Text(playerModel.currentTrack?.artistName ?? "Pilih lagu untuk memulai")
+                    .font(Theme.Fonts.body)
                     .foregroundStyle(Theme.Colors.textSecondary)
                     .lineLimit(1)
             }
         }
-        .frame(width: 230, alignment: .leading)
+        .frame(width: 218, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture { isNowPlayingOpen = true }
     }
 
     private var transport: some View {
         VStack(spacing: Theme.Spacing.xs) {
-            HStack(spacing: Theme.Spacing.sm) {
-                CircleControl(systemImage: "backward.fill", size: 28, help: "Sebelumnya") {
-                    Task { await playerModel.previous() }
-                }
-                CircleControl(
-                    systemImage: playerModel.isPlaying ? "pause.fill" : "play.fill",
-                    size: 38,
-                    isFilled: true,
-                    help: playerModel.isPlaying ? "Jeda" : "Putar"
-                ) {
-                    Task { await playerModel.playPause() }
-                }
-                CircleControl(systemImage: "forward.fill", size: 28, help: "Berikutnya") {
-                    Task { await playerModel.next() }
-                }
-            }
+            TransportControls(compact: true)
 
             HStack(spacing: Theme.Spacing.sm) {
                 Text(TimeFormat.string(seconds: playerModel.displayPosition))
@@ -87,13 +73,14 @@ struct MiniPlayerBar: View {
             .font(Theme.Fonts.monoTime)
             .foregroundStyle(Theme.Colors.textSecondary)
             .frame(maxWidth: 420)
+            .disabled(playerModel.currentTrack == nil)
         }
     }
 
     private var trailing: some View {
         HStack(spacing: Theme.Spacing.sm) {
-            Image(systemName: "speaker.fill")
-                .font(.system(size: 10))
+            Image(systemName: playerModel.volume > 0 ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                .font(.system(size: 13))
                 .foregroundStyle(Theme.Colors.textSecondary)
 
             VolumeSlider(value: Binding(
@@ -102,7 +89,7 @@ struct MiniPlayerBar: View {
             ))
 
             CircleControl(
-                systemImage: "quote.bubble",
+                systemImage: "sidebar.right",
                 size: 28,
                 isActive: isNowPlayingOpen,
                 help: "Panel sedang diputar"
@@ -110,7 +97,7 @@ struct MiniPlayerBar: View {
                 isNowPlayingOpen.toggle()
             }
         }
-        .frame(width: 200, alignment: .trailing)
+        .frame(width: 218, alignment: .trailing)
     }
 
     private func noticeBar(_ notice: String) -> some View {

@@ -34,11 +34,13 @@ final class AppEnvironment {
     /// memori supaya pengguna melihat pesan kesalahan alih-alih layar mati.
     private(set) var startupError: String?
 
-    init() {
+    init(inMemory: Bool = false) {
         let database: LibraryDatabase
         var startupError: String?
         do {
-            database = try LibraryDatabase.open(at: try LibraryDatabase.defaultURL())
+            database = try inMemory
+                ? LibraryDatabase.inMemory()
+                : LibraryDatabase.open(at: LibraryDatabase.defaultURL())
         } catch {
             startupError = error.localizedDescription
             database = (try? LibraryDatabase.inMemory()) ?? {

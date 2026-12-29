@@ -2,7 +2,7 @@
 # Membangun OffMusicMobile lewat xcodebuild, merakitnya jadi .app, lalu
 # memasang dan menjalankannya di iOS Simulator.
 #
-# Sama alasannya dengan Scripts/bundle-app.sh milik aplikasi macOS: proyek ini
+# Sama alasannya dengan Scripts/bundle-app.sh milik aplikasi macOS: paket ini
 # tidak punya .xcodeproj, jadi bundelnya dirakit di sini. Bedanya dengan macOS:
 # xcodebuild TERNYATA bisa membangun Package.swift iOS langsung tanpa
 # .xcodeproj (diverifikasi lewat spike sebelum kode ini ditulis), tapi hasilnya
@@ -16,8 +16,10 @@ DERIVED="$ROOT/.build-ios"
 BUNDLE_ID="id.offmusic.mobile"
 
 cd "$ROOT"
+# Pilih perangkat saat pemasangan. Model tujuan bisa memakai runtime iOS
+# yang lebih lama dari versi terbaru yang dipilih otomatis oleh xcodebuild.
 xcodebuild -scheme OffMusicMobile \
-    -destination "platform=iOS Simulator,name=$DEVICE" \
+    -destination "generic/platform=iOS Simulator" \
     -derivedDataPath "$DERIVED" \
     build
 
@@ -36,6 +38,16 @@ cp "$BIN" "$APP/OffMusicMobile"
 for bundle in "$PRODUCTS"/*.bundle; do
     [ -e "$bundle" ] && cp -R "$bundle" "$APP/"
 done
+
+# Ikon aplikasi. Tanpa asset catalog (paket ini tidak punya .xcodeproj), iOS
+# mencari PNG lepas di akar bundel lewat nama di CFBundleIconFiles di bawah.
+# Dibuat ulang dengan: swift Scripts/make-icons.swift
+ICONS="$ROOT/../Assets/Icons/Note-3D/ios"
+if [ -d "$ICONS" ]; then
+    cp "$ICONS"/*.png "$APP/"
+else
+    echo "peringatan: ikon belum dibuat — jalankan 'swift Scripts/make-icons.swift'" >&2
+fi
 
 cat > "$APP/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -56,6 +68,21 @@ cat > "$APP/Info.plist" <<'PLIST'
     <key>UILaunchScreen</key>            <dict/>
     <key>UISupportedInterfaceOrientations</key>
     <array><string>UIInterfaceOrientationPortrait</string></array>
+    <key>CFBundleIcons</key>
+    <dict>
+        <key>CFBundlePrimaryIcon</key>
+        <dict>
+            <key>CFBundleIconFiles</key>
+            <array>
+                <string>AppIcon20x20</string>
+                <string>AppIcon29x29</string>
+                <string>AppIcon40x40</string>
+                <string>AppIcon60x60</string>
+                <string>AppIcon76x76</string>
+                <string>AppIcon83.5x83.5</string>
+            </array>
+        </dict>
+    </dict>
     <!-- Wajib supaya pemutaran tidak berhenti saat aplikasi di latar atau
          layar terkunci — lihat AudioSessionCoordinator di PlayerKit. -->
     <key>UIBackgroundModes</key>

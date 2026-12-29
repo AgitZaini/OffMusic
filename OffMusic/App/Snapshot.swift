@@ -13,12 +13,9 @@ import DownloadKit
 /// meleset, teks terpotong, kontras yang buruk — dan bisa dijalankan berulang
 /// tanpa izin perekaman layar.
 ///
-/// **Batasnya:** `ImageRenderer` tidak merender isi `ScrollView` maupun wadah
-/// `Lazy…`, karena keduanya baru membuat selnya saat ada viewport nyata. Wadah
-/// itu tetap dipakai di aplikasi sungguhan — perpustakaan 50.000 track wajib
-/// virtualized — jadi potret di bawah menyusun ulang isinya dengan tumpukan
-/// biasa memakai komponen baris dan kotak yang sama persis. Yang diverifikasi di
-/// sini komponen dan temanya, bukan perilaku menggulirnya.
+/// NSHostingView memberi viewport ke ScrollView dan merender kontrol AppKit
+/// seperti TextField dan Menu yang tidak didukung ImageRenderer. Potret memakai
+/// data contoh di memori dan tidak menjalankan pengunduh atau mesin audio.
 @MainActor
 enum Snapshot {
 
@@ -26,95 +23,98 @@ enum Snapshot {
         let directory = URL(fileURLWithPath: outputDirectory)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
-        let environment = AppEnvironment()
-        await environment.start()
-
+        let environment = AppEnvironment(inMemory: true)
         let libraryModel = LibraryViewModel(environment: environment)
-        let playerModel = PlayerViewModel(player: environment.player)
+        let discoverModel = DiscoverViewModel(environment: environment)
         let playlistModel = PlaylistViewModel(environment: environment)
-        playerModel.start()
-
-        await libraryModel.load()
-
-        if let first = libraryModel.albums.first {
-            await libraryModel.selectAlbum(first.id)
-            await playerModel.play(tracks: libraryModel.albumTracks, startingAt: 0)
-            // Keadaan pemutaran sampai lewat AsyncStream; beri waktu sebentar
-            // supaya potretnya tidak menangkap keadaan sebelum lagu mulai.
-            try? await Task.sleep(for: .milliseconds(400))
+        let samples = [
+            ("Arus Pelan", "Biru Sore", ["Muara", "Berlayar", "Riak", "Pulau Kecil"]),
+            ("Di Balik Pintu", "Laras Senja", ["Pukul Lima", "Rumah"]),
+            ("Frekuensi", "Ruang Tengah", ["Sinyal", "Pendar", "Resonansi"]),
+            ("Langit Utara", "Nara", ["Bintang", "Hujan"])
+        ]
+        do {
+            for (index, sample) in samples.enumerated() {
+                for (number, title) in sample.2.enumerated() {
+                    try await environment.library.upsertTrack(TrackDraft(
+                        title: title, artistName: sample.1, albumTitle: sample.0,
+                        trackNo: number + 1, durationMS: 220_000 + number * 21_000, year: 2021 + index,
+                        filePath: index == 3 && number == 1 ? nil : "/potret/\(title).flac"
+                    ))
+                }
+            }
+        } catch {
+            print("Gagal menyiapkan potret: \(error)")
+            return
         }
+        await libraryModel.load()
+        let sample = try? await environment.library.allTracks(limit: 1).first
+        let playerModel = PlayerViewModel.snapshot(player: environment.player, track: sample)
 
         func write(_ name: String, size: CGSize, @ViewBuilder _ content: () -> some View) {
             let view = content()
                 .environment(libraryModel)
                 .environment(playerModel)
                 .environment(playlistModel)
+                .environment(discoverModel)
                 .frame(width: size.width, height: size.height)
                 .background(Theme.Colors.canvas)
 
-            let renderer = ImageRenderer(content: view)
-            renderer.scale = 2
-
-            guard let image = renderer.nsImage,
-                  let tiff = image.tiffRepresentation,
-                  let rep = NSBitmapImageRep(data: tiff),
-                  let png = rep.representation(using: .png, properties: [:]) else {
+            let host = NSHostingView(rootView: view)
+            host.frame = CGRect(origin: .zero, size: size)
+            host.layoutSubtreeIfNeeded()
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+                print("Gagal menyiapkan potret \(name)")
+                return
+            }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            guard let png = rep.representation(using: .png, properties: [:]) else {
                 print("gagal merender \(name)")
                 return
             }
-            try? png.write(to: directory.appendingPathComponent("\(name).png"))
+            do {
+                let target = directory.appendingPathComponent("\(name).png")
+                let partial = target.appendingPathExtension("partial")
+                try png.write(to: partial, options: .atomic)
+                if FileManager.default.fileExists(atPath: target.path) {
+                    _ = try FileManager.default.replaceItemAt(target, withItemAt: partial)
+                } else {
+                    try FileManager.default.moveItem(at: partial, to: target)
+                }
+            } catch {
+                print("Gagal menulis \(name): \(error)")
+                return
+            }
             print("ditulis: \(name).png")
         }
 
-        let albums = libraryModel.albums
-        let tracks = libraryModel.albumTracks
-
-        write("01-perpustakaan", size: CGSize(width: 1000, height: 660)) {
+        func collection() -> some View {
             VStack(spacing: 0) {
                 HStack(alignment: .top, spacing: 0) {
-                    SnapshotSidebar()
-                    VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
-                        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                            Text("Perpustakaan")
-                                .font(Theme.Fonts.screenTitle)
-                                .foregroundStyle(Theme.Colors.textPrimary)
-                            Text("\(albums.count) album · \(albums.reduce(0) { $0 + $1.trackCount }) lagu")
-                                .font(Theme.Fonts.body)
-                                .foregroundStyle(Theme.Colors.textSecondary)
-                        }
-                        HStack(alignment: .top, spacing: Theme.Spacing.lg) {
-                            ForEach(albums.prefix(4)) { AlbumTile(album: $0).frame(width: 178) }
-                            Spacer()
-                        }
-                        Spacer()
-                    }
-                    .padding(Theme.Spacing.lg)
+                    LibrarySidebar(section: .constant(.albums)).frame(width: 218)
+                    LibraryView(onDiscover: {})
                 }
                 MiniPlayerBar(isNowPlayingOpen: .constant(false))
             }
         }
 
-        write("02-sedang-diputar", size: CGSize(width: 340, height: 680)) {
+        let frame = CGSize(width: 1040, height: 660)
+        write("01-perpustakaan", size: frame) {
+            collection().environment(\.colorScheme, .light)
+        }
+        write("08-gelap", size: frame) {
+            collection().environment(\.colorScheme, .dark)
+        }
+        write("02-sedang-diputar", size: CGSize(width: 320, height: 595)) {
             NowPlayingPanel(onClose: {})
+                .frame(maxHeight: .infinity, alignment: .top)
+                .background(Theme.Colors.surface)
         }
 
+        await libraryModel.selectAlbum(libraryModel.albums.first?.id)
         if let album = libraryModel.selectedAlbum {
-            write("03-detail-album", size: CGSize(width: 620, height: 540)) {
-                VStack(spacing: 0) {
-                    AlbumDetailHeader(album: album, onPlay: {}, onShuffle: {}, onClose: {})
-                    Divider().overlay(Theme.Colors.separator)
-                    VStack(spacing: 2) {
-                        ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                            TrackRow(
-                                track: track,
-                                index: track.trackNo ?? index + 1,
-                                isCurrent: playerModel.currentTrack?.id == track.id
-                            ) {}
-                        }
-                        Spacer()
-                    }
-                    .padding(Theme.Spacing.md)
-                }
+            write("03-detail-album", size: CGSize(width: 620, height: 560)) {
+                AlbumDetailView(album: album)
             }
         }
 
@@ -152,14 +152,10 @@ enum Snapshot {
 
         write("05-temukan", size: CGSize(width: 760, height: 420)) {
             VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                    Text("Temukan")
-                        .font(Theme.Fonts.screenTitle)
-                        .foregroundStyle(Theme.Colors.textPrimary)
-                    Text("18.432 item ditemukan")
-                        .font(Theme.Fonts.body)
-                        .foregroundStyle(Theme.Colors.textSecondary)
-                }
+                DiscoverHeader()
+                Text("18.432 hasil di Internet Archive")
+                    .font(Theme.Fonts.body)
+                    .foregroundStyle(Theme.Colors.textSecondary)
                 ForEach(sampleItems) { ArchiveItemRow(item: $0) }
                 Spacer()
             }
@@ -187,14 +183,12 @@ enum Snapshot {
             }
         }
 
-        write("04-kosong", size: CGSize(width: 620, height: 400)) {
-            EmptyStateView(
-                icon: "folder.badge.plus",
-                title: "Perpustakaan masih kosong",
-                message: "Tambahkan folder musik dari disk, lalu OffMusic akan memindai dan membaca tag-nya.",
-                actionTitle: "Tambah folder musik",
-                action: {}
-            )
+        discoverModel.source = .soundCloud
+        write("07-soundcloud", size: CGSize(width: 640, height: 458)) {
+            DiscoverView().environment(\.colorScheme, .light)
+        }
+        write("04-kosong", size: CGSize(width: 640, height: 485)) {
+            LibraryView(onDiscover: {}).environment(LibraryViewModel(environment: environment))
         }
     }
 }
@@ -243,54 +237,5 @@ extension Snapshot {
                 """, arguments: [jobIDs[2]])
         }
         return try await store.allJobs()
-    }
-}
-
-/// Tiruan sidebar untuk potret — sidebar sungguhan hidup di dalam
-/// `NavigationSplitView`, yang tidak bisa dirender di luar jendela.
-private struct SnapshotSidebar: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-            Text("OffMusic")
-                .font(Theme.Fonts.screenTitle)
-                .foregroundStyle(Theme.Colors.textPrimary)
-
-            HStack(spacing: Theme.Spacing.sm) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12, weight: .semibold))
-                Text("Cari di perpustakaan").lineLimit(1)
-                    .font(Theme.Fonts.body)
-                Spacer()
-            }
-            .foregroundStyle(Theme.Colors.textSecondary)
-            .padding(.horizontal, Theme.Spacing.sm + 2)
-            .padding(.vertical, Theme.Spacing.sm)
-            .background(Theme.Colors.surfaceRaised, in: Capsule())
-
-            ForEach(Array(RootView.Section.allCases.enumerated()), id: \.element.id) { index, item in
-                HStack(spacing: Theme.Spacing.sm) {
-                    Image(systemName: item.icon)
-                        .font(.system(size: 13, weight: .semibold))
-                        .frame(width: 20)
-                    Text(item.title).font(Theme.Fonts.cardTitle)
-                    Spacer()
-                }
-                .padding(.horizontal, Theme.Spacing.sm + 2)
-                .padding(.vertical, Theme.Spacing.sm)
-                .background(
-                    RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
-                        .fill(index == 0 ? Theme.Colors.accentSoft : .clear)
-                )
-                .foregroundStyle(index == 0 ? Theme.Colors.accent : Theme.Colors.textSecondary)
-            }
-
-            Spacer()
-
-            Label("Tambah folder musik", systemImage: "folder.badge.plus")
-                .font(Theme.Fonts.caption)
-                .foregroundStyle(Theme.Colors.accent)
-        }
-        .padding(Theme.Spacing.md)
-        .frame(width: 216)
     }
 }
